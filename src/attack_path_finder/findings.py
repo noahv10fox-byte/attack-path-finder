@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from .errors import FeedError
 from .graph import (
     EDGE_ACCESS_SHARE,
+    EDGE_ACL_CONTROL,
     EDGE_ADMIN_SHARE,
     EDGE_LOCAL_ADMIN,
     EDGE_MEMBER_OF,
@@ -41,6 +43,7 @@ _EDGE_CONTROLS: Dict[str, Tuple[str, ...]] = {
     EDGE_LOCAL_ADMIN: ("LAPS",),
     EDGE_ACCESS_SHARE: ("ACL",),
     EDGE_ADMIN_SHARE: ("SEGMENTATION", "LAPS"),
+    EDGE_ACL_CONTROL: ("ACL",),
 }
 
 
@@ -91,19 +94,40 @@ def default_starts(graph: MobilityGraph) -> List[str]:
 
 def resolve_targets(graph: MobilityGraph, targets: Optional[Sequence[str]]) -> Set[str]:
     """Canonical target ids, falling back to the feed's own sensitive resources."""
-    resolved = set(resolve_ids(graph, KIND_SHARE, targets or []))
-    for raw in targets or []:
-        canonical = graph.resolve(KIND_HOST, raw)
-        if canonical is None:
-            canonical = graph.resolve(KIND_GROUP, raw)
+    if not targets:
+        return default_targets(graph)
+    resolved: Set[str] = set()
+    unknown: List[str] = []
+    for raw in targets:
+        canonical = graph.resolve(KIND_SHARE, raw)
         if canonical is not None:
             resolved.add(canonical)
-    return resolved or default_targets(graph)
+        canonical = graph.resolve(KIND_HOST, raw)
+        if canonical is not None:
+            resolved.add(canonical)
+        canonical = graph.resolve(KIND_GROUP, raw)
+        if canonical is not None:
+            resolved.add(canonical)
+        if graph.resolve(KIND_SHARE, raw) is None and graph.resolve(KIND_HOST, raw) is None and graph.resolve(KIND_GROUP, raw) is None:
+            unknown.append(raw)
+    if unknown:
+        raise FeedError("unknown target id(s): {}".format(", ".join(unknown)))
+    if not resolved:
+        raise FeedError("target ids resolved to nothing: {}".format(", ".join(targets)))
+    return resolved
 
 
 def resolve_starts(graph: MobilityGraph, starts: Optional[Sequence[str]]) -> List[str]:
     """Canonical start ids, defaulting to every interactive identity."""
-    return resolve_ids(graph, KIND_ACCOUNT, starts or []) or default_starts(graph)
+    if not starts:
+        return default_starts(graph)
+    resolved = resolve_ids(graph, KIND_ACCOUNT, starts)
+    unknown = [raw for raw in starts if graph.resolve(KIND_ACCOUNT, raw) is None]
+    if unknown:
+        raise FeedError("unknown start id(s): {}".format(", ".join(unknown)))
+    if not resolved:
+        raise FeedError("start ids resolved to nothing: {}".format(", ".join(starts)))
+    return resolved
 
 
 def resolve_assumed_breach(graph: MobilityGraph,
@@ -120,12 +144,28 @@ def resolve_assumed_breach(graph: MobilityGraph,
         return []
     starts: List[str] = []
     seen: Set[str] = set()
+    visited_groups: Set[str] = set()
 
     def _add(account_id: str) -> None:
         if account_id not in seen:
             seen.add(account_id)
             starts.append(account_id)
 
+    def _expand_group(group_id: str) -> None:
+        if group_id in visited_groups:
+            return
+        visited_groups.add(group_id)
+        group_obj = graph.groups.get(group_id, {})
+        for raw_member in group_obj.get("members") or []:
+            acct = graph.resolve(KIND_ACCOUNT, raw_member)
+            if acct is not None:
+                _add(acct)
+                continue
+            nested = graph.resolve(KIND_GROUP, raw_member)
+            if nested is not None:
+                _expand_group(nested)
+
+    unknown: List[str] = []
     for item in raw:
         account = graph.resolve(KIND_ACCOUNT, item)
         if account is not None:
@@ -143,16 +183,27 @@ def resolve_assumed_breach(graph: MobilityGraph,
                 if acct is not None:
                     _add(acct)
             continue
-        # group/share as breach point: expand to member/allowed accounts
         group = graph.resolve(KIND_GROUP, item)
         if group is not None:
-            group_obj = graph.groups.get(group, {})
-            for raw_member in group_obj.get("members") or []:
-                acct = graph.resolve(KIND_ACCOUNT, raw_member)
+            _expand_group(group)
+            continue
+        share = graph.resolve(KIND_SHARE, item)
+        if share is not None:
+            share_obj = graph.shares.get(share, {})
+            for raw_acct in share_obj.get("allowed_accounts") or []:
+                acct = graph.resolve(KIND_ACCOUNT, raw_acct)
                 if acct is not None:
                     _add(acct)
+            for raw_grp in share_obj.get("allowed_groups") or []:
+                grp = graph.resolve(KIND_GROUP, raw_grp)
+                if grp is not None:
+                    _expand_group(grp)
             continue
-        # unknown ids are ignored here; validation happens at feed/CLI level
+        unknown.append(item)
+    if unknown:
+        raise FeedError("unknown assumed-breach id(s): {}".format(", ".join(unknown)))
+    if raw and not starts:
+        raise FeedError("assumed breach resolved to no accounts: {}".format(", ".join(raw)))
     return starts
 
 

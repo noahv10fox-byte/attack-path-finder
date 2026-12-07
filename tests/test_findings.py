@@ -7,7 +7,6 @@ import pytest
 from attack_path_finder.feed import Feed
 from attack_path_finder.findings import (
     build_findings,
-    default_targets,
     resolve_starts,
     resolve_targets,
 )
@@ -144,9 +143,14 @@ def test_explicit_targets_narrow_the_analysis(base_feed):
         assert finding.target == "s-data"
 
 
-def test_unknown_targets_fall_back_to_defaults(base_feed):
+def test_unknown_targets_are_rejected(base_feed):
+    import pytest
+
+    from attack_path_finder.errors import FeedError
+
     graph = MobilityGraph(Feed.from_dict(base_feed))
-    assert resolve_targets(graph, ["ghost"]) == default_targets(graph)
+    with pytest.raises(FeedError):
+        resolve_targets(graph, ["ghost"])
 
 
 def test_starts_default_excludes_readonly(base_feed):

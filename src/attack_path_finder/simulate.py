@@ -252,6 +252,40 @@ def remove_edge(feed: Dict[str, Any], spec: str) -> Change:
         )
     if edge_type == "can_access_share":
         return remove_share_access(feed, source, destination)
+    if edge_type == "acl_control":
+        # Remove the controlling principal from the controlled entity's grants.
+        target = None
+        for section in ("accounts", "hosts", "groups", "shares"):
+            target = _find(feed[section], destination)
+            if target is not None:
+                break
+        if target is None:
+            raise PatchError("no entity with id {!r}".format(destination))
+        grants = target.get("controlled_by") or target.get("acl") or []
+        if isinstance(grants, list):
+            new_grants = []
+            removed = False
+            for g in grants:
+                if isinstance(g, str) and g.lower() == source.lower():
+                    removed = True
+                    continue
+                if isinstance(g, dict) and str(g.get("principal", "")).lower() == source.lower():
+                    removed = True
+                    continue
+                new_grants.append(g)
+            if not removed:
+                raise PatchError("{} does not control {}".format(source, destination))
+            if "controlled_by" in target:
+                target["controlled_by"] = new_grants
+            if "acl" in target:
+                target["acl"] = new_grants
+        return Change(
+            kind="remove_edge",
+            target=spec,
+            detail="ACL control removed",
+            before=True,
+            after=False,
+        )
     if edge_type == "admin_access_share":
         share = _require(feed["shares"], destination, "share")
         host_id = share.get("host")

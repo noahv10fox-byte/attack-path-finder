@@ -473,23 +473,43 @@ def _cmd_run(args: argparse.Namespace) -> int:
     # Baseline comparison: new findings not present in the baseline fail the gate.
     baseline_path = getattr(args, "baseline", None)
     if baseline_path:
+        baseline_ids = set()
         try:
-            baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8-sig"))
+            raw_text = Path(baseline_path).read_text(encoding="utf-8-sig")
+            baseline = json.loads(raw_text)
         except (OSError, ValueError) as exc:
             print("error: cannot read baseline: {}".format(exc), file=sys.stderr)
             return EXIT_USAGE
-        baseline_ids = set()
-        bfindings = baseline.get("findings", baseline)
-        if isinstance(bfindings, dict):
-            for items in bfindings.values():
-                if isinstance(items, list):
-                    for item in items:
-                        if isinstance(item, dict) and "id" in item:
-                            baseline_ids.add(item["id"])
-        elif isinstance(bfindings, list):
-            for item in bfindings:
-                if isinstance(item, dict) and "id" in item:
-                    baseline_ids.add(item["id"])
+        # Saved report: has a "findings" key.
+        if isinstance(baseline, dict) and "findings" in baseline:
+            bfindings = baseline.get("findings")
+            if isinstance(bfindings, dict):
+                for items in bfindings.values():
+                    if isinstance(items, list):
+                        for item in items:
+                            if isinstance(item, dict) and "id" in item:
+                                baseline_ids.add(item["id"])
+            elif isinstance(bfindings, list):
+                for item in bfindings:
+                    if isinstance(item, dict) and "id" in item:
+                        baseline_ids.add(item["id"])
+        else:
+            # Posture feed: analyze it to derive finding ids.
+            try:
+                baseline_feed = load_feed(baseline_path)
+                baseline_analysis = analyze(
+                    baseline_feed,
+                    profile,
+                    starts=getattr(args, "start", None),
+                    targets=getattr(args, "targets", None),
+                    crown_jewels=getattr(args, "crown_jewels", None) or [],
+                    assumed_breach=getattr(args, "assume_breach", None) or [],
+                    strict=args.strict,
+                )
+            except (ApfError, OSError, ValueError) as exc:
+                print("error: cannot analyze baseline feed: {}".format(exc), file=sys.stderr)
+                return EXIT_USAGE
+            baseline_ids = {f.id for f in baseline_analysis.findings.flat()}
         current_ids = {f.id for f in analysis.findings.flat()}
         new_ids = current_ids - baseline_ids
         if new_ids:
@@ -586,9 +606,8 @@ def _apply_plan(
     target = Path(args.apply)
     if target.parent and not target.parent.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(patched.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    with target.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(patched.to_dict(), indent=2, sort_keys=True) + "\n")
     if not args.quiet:
         print("wrote {}".format(target), file=sys.stderr)
 
@@ -649,10 +668,8 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         target = Path(args.save_patched)
         if target.parent and not target.parent.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps(simulation.patched_feed.to_dict(), indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(simulation.patched_feed.to_dict(), indent=2, sort_keys=True) + "\n")
         if not args.quiet:
             print("wrote {}".format(target), file=sys.stderr)
     if simulation.rejected:
@@ -900,7 +917,8 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         target = Path(args.output)
         if target.parent and not target.parent.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8", newline="\n")
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
         if not args.quiet:
             print("wrote {}".format(target), file=_sys.stderr)
     else:
@@ -909,7 +927,8 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         rtarget = Path(args.report)
         if rtarget.parent and not rtarget.parent.exists():
             rtarget.parent.mkdir(parents=True, exist_ok=True)
-        rtarget.write_text(_json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8", newline="\n")
+        with rtarget.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(_json.dumps(report.to_dict(), indent=2) + "\n")
     if not args.quiet:
         print(
             "converted: {} accounts, {} hosts, {} groups, {} shares".format(
@@ -954,7 +973,8 @@ def _cmd_init(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     if target.parent and not target.parent.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(STARTER_FEED, encoding="utf-8", newline="\n")
+    with target.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(STARTER_FEED)
     if not args.quiet:
         print("wrote {}".format(target), file=sys.stderr)
     return EXIT_OK
@@ -976,7 +996,8 @@ def _cmd_merge(args: argparse.Namespace) -> int:
         target = Path(args.output)
         if target.parent and not target.parent.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8", newline="\n")
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
         if not args.quiet:
             print("wrote {}".format(target), file=sys.stderr)
     else:

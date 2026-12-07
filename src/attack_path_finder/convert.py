@@ -119,6 +119,7 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
             accounts.append({"id": nid, "name": name, "type": "domain_user", "tier": 2, "mfa": False})
             id_kind[nid] = "account"
 
+    acl_pending: List[Tuple[str, str, str]] = []
     for edge in edges:
         if not isinstance(edge, dict):
             continue
@@ -157,20 +158,46 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
                 host.setdefault("reachable_via", [])
                 if "smb" not in host["reachable_via"]:
                     host["reachable_via"].append("smb")
-        elif kind in ("genericall", "generic_all", "writedacl", "write_dacl", "writeowner", "write_owner", "forcechangepassword"):
-            report.dropped.append("{}: {} -> {} (ACL edge not modelled)".format(kind, src, dst))
+        elif kind in ("genericall", "generic_all", "writedacl", "write_dacl", "writeowner",
+                      "write_owner", "forcechangepassword", "force_change_password",
+                      "dcsync", "getchanges", "getchangesall"):
+            # Modelled as a first-class acl_control edge instead of being dropped.
+            acl_pending.append((kind, src, dst))
+
+    # Apply deferred ACL/control grants onto the controlled entities.
+    all_entities = accounts + hosts + groups + shares
+    by_id = {e.get("id"): e for e in all_entities if isinstance(e.get("id"), str)}
+    acl_count = 0
+    for kind, src, dst in acl_pending:
+        target = by_id.get(dst)
+        if target is None:
+            continue
+        target.setdefault("controlled_by", [])
+        if not any(
+            isinstance(g, dict) and g.get("principal") == src and g.get("permission") == kind
+            or (isinstance(g, str) and g == src)
+            for g in target["controlled_by"]
+        ):
+            target["controlled_by"].append({"principal": src, "permission": kind})
+            acl_count += 1
 
     report.accounts = len(accounts)
     report.hosts = len(hosts)
     report.groups = len(groups)
     report.shares = len(shares)
-    report.edges = sum(len(g.get("members", [])) for g in groups) + sum(
-        len(h.get("reachable_accounts", [])) + len(h.get("local_admin_accounts", [])) for h in hosts
+    report.edges = (
+        sum(len(g.get("members", [])) for g in groups)
+        + sum(
+            len(h.get("reachable_accounts", [])) + len(h.get("local_admin_accounts", []))
+            for h in hosts
+        )
+        + acl_count
     )
-    report.notes.append(
-        "BloodHound ACL edges (GenericAll, WriteDacl, ...) are not modelled by "
-        "this tool's edge set; review them separately."
-    )
+    if acl_count:
+        report.notes.append(
+            "BloodHound ACL edges (GenericAll, WriteDacl, WriteOwner, ForceChangePassword, "
+            "DCSync, ...) are now modelled as first-class 'acl_control' edges."
+        )
 
     feed = Feed(
         accounts=accounts,

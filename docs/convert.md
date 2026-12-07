@@ -35,16 +35,23 @@ apf run posture.json
 | `AdminTo` / `LocalAdmin` | `local_admin_on` (account → host), `local_admin_accounts` |
 | `CanRDP` | `can_reach_host` via rdp |
 | `CanSMB` / `ExecuteDCOM` | `can_reach_host` via smb |
+| `GenericAll` / `GenericWrite` / `WriteDacl` / `WriteOwner` / `ForceChangePassword` / `DCSync` | `acl_control` (entity `controlled_by`) |
 
-### What is reported, not modelled
+### ACL edges (now first-class)
 
-BloodHound carries ACL edges (`GenericAll`, `GenericWrite`, `WriteDacl`,
-`WriteOwner`, `ForceChangePassword`) that this tool's edge set does not
-represent: they are not reachability in the lateral-movement sense, they are
-permission to modify an object. `apf convert` lists every one of them in the
-conversion report's `dropped` array with the source, target and edge kind, so
-they can be reviewed separately instead of being silently dropped or,
-worse, turned into fake reachability.
+BloodHound ACL edges (`GenericAll`, `GenericWrite`, `WriteDacl`, `WriteOwner`,
+`ForceChangePassword`, `DCSync`) are now modelled as first-class `acl_control`
+edges: the controlled entity gains a `controlled_by` entry naming the
+controlling principal and permission, and traversal treats the grant as a route
+from controller to controlled object. They appear in the graph, findings, plans
+and SARIF output like any other relationship, and can be simulated away with
+`apf simulate --remove acl_control:SRC->DST`.
+
+### What is still reported, not modelled
+
+Any BloodHound edge kind outside the mapping above (for example `HasSIDHistory`)
+is listed in the conversion report's `dropped` array with source, target and
+kind, so it can be reviewed separately instead of being silently dropped.
 
 ### Node kind detection
 

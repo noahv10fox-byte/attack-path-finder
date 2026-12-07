@@ -39,7 +39,7 @@ def test_convert_rejects_unknown_shape(tmp_path):
     assert code == 2
 
 
-def test_convert_drops_acl_edges(tmp_path):
+def test_convert_models_acl_edges(tmp_path):
     bh = {
         "nodes": [
             {"ObjectIdentifier": "u1", "Kinds": ["User"], "Properties": {"name": "u1"}},
@@ -55,9 +55,12 @@ def test_convert_drops_acl_edges(tmp_path):
     rep = tmp_path / "report.json"
     code = main(["convert", "bloodhound", str(inp), "-o", str(out), "--report", str(rep)])
     assert code == 0
+    feed = json.loads(out.read_text(encoding="utf-8"))
+    assert feed["accounts"][1].get("controlled_by") == [
+        {"principal": "u1", "permission": "genericall"}
+    ]
     report = json.loads(rep.read_text(encoding="utf-8"))
-    assert len(report["dropped"]) == 1
-    assert "genericall" in report["dropped"][0].lower()
+    assert not any("genericall" in str(d).lower() for d in report["dropped"])
 
 
 def test_convert_csv(tmp_path):

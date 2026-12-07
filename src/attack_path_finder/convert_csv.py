@@ -40,6 +40,7 @@ COLUMN_ALIASES: Dict[str, List[str]] = {
     "local_admin_accounts": ["local_admin_accounts", "local_admins", "admins"],
     "reachable_accounts": ["reachable_accounts", "reachable", "can_reach"],
     "reachable_via": ["reachable_via", "via", "protocol"],
+    "controlled_by": ["controlled_by", "acl", "controls", "controlled_by_accounts"],
 }
 
 
@@ -117,6 +118,7 @@ def from_csv(text: str) -> Tuple[Feed, ConversionReport]:
                     "is_admin": _to_bool(_first(row, "is_admin")),
                     "reused_credentials": _to_bool(_first(row, "reused_credentials")),
                     "is_readonly": _to_bool(_first(row, "is_readonly")),
+                    "controlled_by": _split_list(_first(row, "controlled_by")),
                 }
             )
         elif kind in ("host", "computer", "server"):
@@ -133,6 +135,7 @@ def from_csv(text: str) -> Tuple[Feed, ConversionReport]:
                     "local_admin_accounts": _split_list(_first(row, "local_admin_accounts")),
                     "reachable_accounts": _split_list(_first(row, "reachable_accounts")),
                     "reachable_via": _split_list(_first(row, "reachable_via")),
+                    "controlled_by": _split_list(_first(row, "controlled_by")),
                 }
             )
         elif kind in ("group",):
@@ -142,6 +145,7 @@ def from_csv(text: str) -> Tuple[Feed, ConversionReport]:
                     "name": name,
                     "is_high_privilege": _to_bool(_first(row, "is_high_privilege")),
                     "members": _split_list(_first(row, "members")),
+                    "controlled_by": _split_list(_first(row, "controlled_by")),
                 }
             )
         elif kind in ("share",):
@@ -154,6 +158,7 @@ def from_csv(text: str) -> Tuple[Feed, ConversionReport]:
                     "allowed_accounts": _split_list(_first(row, "allowed_accounts")),
                     "allowed_groups": _split_list(_first(row, "allowed_groups")),
                     "permissions": _first(row, "permissions") or "read",
+                    "controlled_by": _split_list(_first(row, "controlled_by")),
                 }
             )
         else:

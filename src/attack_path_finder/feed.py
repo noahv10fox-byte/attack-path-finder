@@ -124,11 +124,20 @@ class Feed:
             # Keep the offending value so validation can report it instead of
             # the tool pretending the metadata was simply absent.
             extra["metadata"] = metadata
+        # Preserve the original value's type so validation can report a
+        # non-list section (E_SECTION_TYPE) instead of silently coercing an
+        # empty/malformed container into an empty list.
+        def _section(key: str) -> Any:
+            value = data.get(key, None)
+            if value is None:
+                return []
+            return value
+
         return cls(
-            accounts=list(data.get("accounts") or []),
-            hosts=list(data.get("hosts") or []),
-            groups=list(data.get("groups") or []),
-            shares=list(data.get("shares") or []),
+            accounts=_section("accounts"),
+            hosts=_section("hosts"),
+            groups=_section("groups"),
+            shares=_section("shares"),
             metadata=metadata if isinstance(metadata, dict) else {},
             source=source,
             extra=extra,
@@ -430,6 +439,40 @@ def _tier(item: Dict[str, Any], where: str, error: Any) -> None:
         error("E_FIELD_TYPE", "{}.tier must be an integer 0-3".format(where), where)
 
 
+def _check_controlled_by(item: Dict[str, Any], where: str, known: Dict[str, str],
+                          error: Any, warn: Any) -> None:
+    """Validate an asserted ACL/control grant list on an entity."""
+    value = item.get("controlled_by")
+    if value is None:
+        value = item.get("acl")
+    if value is None:
+        return
+    if not isinstance(value, list):
+        error("E_FIELD_TYPE", "{}.controlled_by must be a list".format(where), where)
+        return
+    principals = dict(known.get("accounts", {}))
+    principals.update(known.get("groups", {}))
+    for entry in value:
+        if isinstance(entry, str):
+            if entry.lower() not in principals:
+                warn("W_UNKNOWN_REF", "{}.controlled_by references unknown id {!r}".format(
+                    where, entry), where)
+            continue
+        if isinstance(entry, dict):
+            principal = entry.get("principal") or entry.get("src") or entry.get("account") or entry.get("id")
+            if not isinstance(principal, str):
+                error("E_FIELD_TYPE", "{}.controlled_by[].principal must be a string".format(where), where)
+                continue
+            if principal.lower() not in principals:
+                warn("W_UNKNOWN_REF", "{}.controlled_by references unknown id {!r}".format(
+                    where, principal), where)
+            permission = entry.get("permission") or entry.get("kind") or entry.get("type")
+            if permission is not None and not isinstance(permission, str):
+                error("E_FIELD_TYPE", "{}.controlled_by[].permission must be a string".format(where), where)
+            continue
+        error("E_FIELD_TYPE", "{}.controlled_by entries must be strings or objects".format(where), where)
+
+
 def _check_accounts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any,
                     warn: Any) -> None:
     for index, account in items:
@@ -446,6 +489,7 @@ def _check_accounts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, err
         _tier(account, where, error)
         if "name" in account and not isinstance(account["name"], str):
             warn("W_FIELD_TYPE", "{}.name should be a string".format(where), where)
+        _check_controlled_by(account, where, known, error, warn)
 
 
 def _check_hosts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any,
@@ -461,6 +505,7 @@ def _check_hosts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error:
                   error, warn)
         _ref_list(host.get("local_admin_accounts"), accounts, where, "local_admin_accounts",
                   error, warn)
+        _check_controlled_by(host, where, known, error, warn)
         if "reachable_via" in host:
             allowed = {"rdp", "smb", "winrm", "other"}
             via = host["reachable_via"]
@@ -487,6 +532,7 @@ def _check_shares(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error
                   "allowed_groups", error, warn)
         if share.get("host") is not None:
             _ref(share["host"], known["hosts"], where, "host", error, warn)
+        _check_controlled_by(share, where, known, error, warn)
         if "permissions" in share:
             perms = share["permissions"]
             allowed = {"read", "write", "read_write", "change", "full_control", "none"}
@@ -513,6 +559,7 @@ def _check_groups(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error
         where = "groups[{}]".format(index)
         _bool_field(group, "is_high_privilege", where, error)
         _ref_list(group.get("members"), members_known, where, "members", error, warn)
+        _check_controlled_by(group, where, known, error, warn)
         own = group.get("id")
         if isinstance(own, str):
             for member in group.get("members") or []:

@@ -62,6 +62,7 @@ DEFAULT_PROFILE: Dict[str, Any] = {
         "can_access_share_default": 1.5,
         "can_access_share_sensitive_bonus": 0.5,
         "admin_access_share": 2.0,
+        "acl_control": 2.5,
     },
     "thresholds": {
         "account_finding": 5.0,

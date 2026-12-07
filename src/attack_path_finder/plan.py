@@ -148,6 +148,7 @@ def build_plan(
 
     paths: List[Path] = [path for result in results.values() for path in result.paths]
     plan = Plan(starts=sorted(starts), targets=sorted(targets), initial_paths=len(paths))
+    plan.truncated = any(getattr(result, "truncated", False) for result in results.values())
     if not paths:
         return plan
 
@@ -209,7 +210,8 @@ def build_plan(
         if not remaining:
             break
     else:
-        plan.truncated = bool(remaining)
+        plan.truncated = plan.truncated or bool(remaining)
+    plan.truncated = plan.truncated or bool(remaining)
 
     plan.residual_paths = [path.to_dict() for path in remaining[:20]]
     return plan

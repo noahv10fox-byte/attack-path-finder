@@ -36,7 +36,7 @@ From that graph it answers four practical questions:
 | Did the change help? | `apf diff before.json after.json` |
 | Can I accept this risk, for now? | `apf run --suppress waivers.json` — dated, attributed, and it expires |
 
-Findings are emitted in eight categories, each with a score, the reasons behind
+Findings are emitted in nine categories, each with a score, the reasons behind
 it, and the controls that would close it.
 
 ## Install
@@ -439,7 +439,7 @@ src/attack_path_finder/
 ├── convert.py     third-party export converters (BloodHound today)
 ├── graph.py       edge construction, bounded path search, choke points, tiers
 ├── scoring.py     weights, thresholds, the single scoring override point
-├── findings.py    the eight finding categories
+├── findings.py    the nine finding categories
 ├── analysis.py    one run: graph + findings + provenance
 ├── diffing.py     four-layer before/after comparison
 ├── plan.py        greedy set cover over remediation units, with residual risk

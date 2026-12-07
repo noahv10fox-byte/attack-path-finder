@@ -44,6 +44,7 @@ EDGE_REACH_HOST = "can_reach_host"
 EDGE_LOCAL_ADMIN = "local_admin_on"
 EDGE_ACCESS_SHARE = "can_access_share"
 EDGE_ADMIN_SHARE = "admin_access_share"
+EDGE_ACL_CONTROL = "acl_control"
 
 EDGE_TYPES: Tuple[str, ...] = (
     EDGE_MEMBER_OF,
@@ -52,6 +53,7 @@ EDGE_TYPES: Tuple[str, ...] = (
     EDGE_LOCAL_ADMIN,
     EDGE_ACCESS_SHARE,
     EDGE_ADMIN_SHARE,
+    EDGE_ACL_CONTROL,
 )
 
 _HOST_ACCESS_EDGES = frozenset((EDGE_REACH_HOST, EDGE_LOCAL_ADMIN))
@@ -243,6 +245,7 @@ class MobilityGraph:
         edges.extend(self._membership_edges())
         edges.extend(self._host_edges())
         edges.extend(self._share_edges())
+        edges.extend(self._acl_edges())
         edges.sort(key=lambda e: (e.type, e.src, e.dst, e.via))
         return edges
 
@@ -406,6 +409,60 @@ class MobilityGraph:
         if share.get("sensitive"):
             weight += self._edge_weight("can_access_share_sensitive_bonus")
         return weight, permission
+
+    def _acl_edges(self) -> List[Edge]:
+        """Edges produced by asserted ACL/control grants.
+
+        An entity may declare ``controlled_by`` (a list of principal ids, or
+        objects ``{principal, permission}``) naming the identities or groups
+        that hold a controlling right over it (GenericAll, WriteDacl, ...).
+        Each grant becomes an edge from the controller to the controlled entity,
+        so traversal and path analysis treat ACL abuse like any other route.
+        """
+        edges: List[Edge] = []
+        for bucket in (self.accounts, self.hosts, self.groups, self.shares):
+            for entity_id, entity in bucket.items():
+                grants = entity.get("controlled_by")
+                if grants is None:
+                    grants = entity.get("acl")
+                if not isinstance(grants, list):
+                    continue
+                for grant in grants:
+                    if isinstance(grant, str):
+                        principal_raw = grant
+                        permission = "control"
+                    elif isinstance(grant, dict):
+                        principal_raw = (
+                            grant.get("principal")
+                            or grant.get("src")
+                            or grant.get("account")
+                            or grant.get("id")
+                        )
+                        permission = (
+                            grant.get("permission")
+                            or grant.get("kind")
+                            or grant.get("type")
+                            or "control"
+                        )
+                    else:
+                        continue
+                    principal = self.resolve(KIND_ACCOUNT, principal_raw)
+                    if principal is None:
+                        principal = self.resolve(KIND_GROUP, principal_raw)
+                    if principal is None or principal == entity_id:
+                        continue
+                    edges.append(
+                        Edge(
+                            type=EDGE_ACL_CONTROL,
+                            src=principal,
+                            dst=entity_id,
+                            weight=self._edge_weight(EDGE_ACL_CONTROL),
+                            via=str(permission).upper(),
+                            privileged=True,
+                            detail={"permission": str(permission), "acl": True},
+                        )
+                    )
+        return edges
 
     def _index_edges(self) -> Tuple[Dict[str, Tuple[Edge, ...]], Dict[str, Tuple[Edge, ...]]]:
         outgoing: Dict[str, List[Edge]] = {}
@@ -724,6 +781,8 @@ class MobilityGraph:
             return "Tighten the ACL to a dedicated group with the minimum permission"
         if edge.type == EDGE_ADMIN_SHARE:
             return "Split the data off the host or segment the host from general user networks"
+        if edge.type == EDGE_ACL_CONTROL:
+            return "Tighten the ACL to remove the controlling principal's right"
         return "Review the relationship and remove it if it is not required"
 
     def tier_violations(self) -> List[Dict[str, Any]]:
@@ -738,7 +797,7 @@ class MobilityGraph:
         seen: Set[Tuple[str, str]] = set()
         for edge in self.edges:
             if edge.type not in (EDGE_REACH_HOST, EDGE_LOCAL_ADMIN, EDGE_ACCESS_SHARE,
-                                 EDGE_ADMIN_SHARE):
+                                 EDGE_ADMIN_SHARE, EDGE_ACL_CONTROL):
                 continue
             src_tier = self.tier_of(edge.src)
             dst_tier = self.tier_of(edge.dst)
