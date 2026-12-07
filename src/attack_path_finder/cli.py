@@ -283,6 +283,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     convert_parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
 
+    comp = sub.add_parser("completions", help="print a shell completion script")
+    comp.add_argument("shell", choices=("bash", "zsh", "fish"), help="target shell")
+
     init = sub.add_parser("init", help="write a starter posture feed you can fill in")
     init.add_argument(
         "--output", "-o", metavar="PATH", default="posture.json",
@@ -848,6 +851,33 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_completions(args: argparse.Namespace) -> int:
+    commands = " ".join(sorted(_COMMANDS))
+    if args.shell == "bash":
+        script = (
+            "_apf() {\n"
+            "    local cur=\"${COMP_WORDS[COMP_CWORD]}\"\n"
+            "    COMPREPLY=( $(compgen -W \"" + commands + "\" -- \"$cur\") )\n"
+            "} \n"
+            "complete -F _apf apf\n"
+        )
+    elif args.shell == "zsh":
+        zcmds = " ".join("'{}'".format(c) for c in sorted(_COMMANDS))
+        script = (
+            "#compdef apf\n"
+            "_apf() {\n"
+            "    local -a cmds\n"
+            "    cmds=( " + zcmds + " )\n"
+            "    _describe 'command' cmds\n"
+            "} \n"
+            "compdef _apf apf\n"
+        )
+    else:
+        script = "complete -c apf -f -a \"" + commands + "\"\n"
+    _write_output(script, None, True)
+    return EXIT_OK
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     target = Path(args.output)
     if target.exists() and not args.force:
@@ -889,6 +919,7 @@ _COMMANDS = {
     "run": _cmd_run,
     "diff": _cmd_diff,
     "convert": _cmd_convert,
+    "completions": _cmd_completions,
     "graph": _cmd_graph,
     "init": _cmd_init,
     "merge": _cmd_merge,
