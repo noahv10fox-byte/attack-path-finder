@@ -278,7 +278,7 @@ class MobilityGraph:
     def _host_edges(self) -> List[Edge]:
         edges: List[Edge] = []
         for host_id, host in self.hosts.items():
-            protocols = self._protocols_for(host)
+            protocols = self.protocols_for(host)
             reach_weight = min(
                 self._edge_weight(EDGE_REACH_HOST, protocol) for protocol in protocols
             )
@@ -314,7 +314,8 @@ class MobilityGraph:
         return edges
 
     @staticmethod
-    def _protocols_for(host: Mapping[str, Any]) -> List[str]:
+    def protocols_for(host: Mapping[str, Any]) -> List[str]:
+        """Modelled protocols for a host: declared first, then exposure flags."""
         declared = host.get("reachable_via")
         if isinstance(declared, list) and declared:
             protocols = sorted(
@@ -684,7 +685,7 @@ class MobilityGraph:
                     "path_coverage": round(count / len(all_paths), 3),
                     "max_path_risk": round(max(risks), 2),
                     "cuts_all_paths_for": cuts_all,
-                    "action": self._edge_action(edge),
+                    "action": self.edge_action(edge),
                 }
             )
         ranked.sort(key=lambda item: (-item["paths_closed"], item["edge"]["src"],
@@ -692,7 +693,8 @@ class MobilityGraph:
         return ranked[:limit] if limit > 0 else ranked
 
     @staticmethod
-    def _edge_action(edge: Edge) -> str:
+    def edge_action(edge: Edge) -> str:
+        """One-sentence remediation for an edge, shared by plans and findings."""
         if edge.type == EDGE_MEMBER_OF:
             return "Remove the membership (or move the identity to a scoped role group)"
         if edge.type == EDGE_NESTED_GROUP:

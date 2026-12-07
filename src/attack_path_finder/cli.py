@@ -18,13 +18,25 @@ import sys
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
+from ._version import __version__
 from .analysis import analyze
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
+from .explain import explain
 from .feed import load_feed, validate_feed
+from .findings import resolve_starts, resolve_targets
 from .graph import MobilityGraph
-from .report import FORMATS, render_analysis, render_diff
+from .plan import DEFAULT_MAX_STEPS, build_plan
+from .report import (
+    FORMATS,
+    render_analysis,
+    render_diff,
+    render_explain,
+    render_plan,
+    render_simulation,
+)
 from .scoring import DEFAULT_PROFILE, RISK_LEVELS, ScoringProfile
+from .simulate import PatchError, simulate
 
 EXIT_OK = 0
 EXIT_FINDINGS = 1
@@ -70,6 +82,85 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="exit 1 when the comparison verdict is 'regressed'",
     )
+
+    plan = sub.add_parser(
+        "plan", help="propose the smallest set of changes that closes the routes"
+    )
+    plan.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    _add_analysis_args(plan)
+    _add_limited_output_args(plan, ("text", "json", "markdown"))
+    plan.add_argument(
+        "--max-steps",
+        type=int,
+        default=DEFAULT_MAX_STEPS,
+        metavar="N",
+        help="maximum number of changes in the plan (default: {})".format(DEFAULT_MAX_STEPS),
+    )
+    plan.add_argument(
+        "--fail-if-residual",
+        action="store_true",
+        help="exit 1 when routes survive the plan",
+    )
+
+    sim = sub.add_parser("simulate", help="what-if: apply changes to a copy and diff")
+    sim.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    _add_analysis_args(sim)
+    _add_output_args(sim)
+    sim.add_argument(
+        "--remove",
+        action="append",
+        default=[],
+        metavar="TYPE:SRC->DST",
+        help="remove one edge, e.g. member_of:u-user->g-finance (repeatable)",
+    )
+    sim.add_argument(
+        "--mfa",
+        action="append",
+        default=[],
+        metavar="ACCOUNT",
+        help="treat MFA as enforced for this identity (repeatable)",
+    )
+    sim.add_argument(
+        "--disable-service",
+        action="append",
+        default=[],
+        metavar="HOST:SERVICE",
+        help="disable rdp/smb/winrm on a host (repeatable)",
+    )
+    sim.add_argument(
+        "--remove-member",
+        action="append",
+        default=[],
+        metavar="PRINCIPAL:GROUP",
+        help="remove a direct group membership (repeatable)",
+    )
+    sim.add_argument(
+        "--save-patched",
+        metavar="PATH",
+        help="write the simulated posture as a feed you can re-run or commit",
+    )
+    sim.add_argument(
+        "--require-improvement",
+        action="store_true",
+        help="exit 1 unless the simulation verdict is 'improved'",
+    )
+
+    explain_parser = sub.add_parser(
+        "explain", help="full dossier for one identity, host, group or share"
+    )
+    explain_parser.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    explain_parser.add_argument("node", help="id to explain")
+    explain_parser.add_argument(
+        "--target",
+        "--targets",
+        dest="targets",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="sensitive resource to trace toward (repeatable)",
+    )
+    explain_parser.add_argument("--profile", metavar="FILE", help="scoring profile JSON")
+    _add_limited_output_args(explain_parser, ("text", "json", "markdown"))
 
     validate = sub.add_parser("validate", help="check a feed without analysing it")
     validate.add_argument("feed", help="posture feed JSON, or '-' for stdin")
@@ -122,10 +213,16 @@ def _add_analysis_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_output_args(parser: argparse.ArgumentParser) -> None:
+    _add_limited_output_args(parser, FORMATS)
+
+
+def _add_limited_output_args(
+    parser: argparse.ArgumentParser, formats: Sequence[str]
+) -> None:
     parser.add_argument(
         "--format",
         "-f",
-        choices=FORMATS,
+        choices=tuple(formats),
         default=None,
         help="output format (default: text, or inferred from --output)",
     )
@@ -134,8 +231,6 @@ def _add_output_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _version_string() -> str:
-    from . import __version__
-
     return "{} {}".format(PROG, __version__)
 
 
@@ -239,6 +334,99 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_plan(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    profile = _load_profile(args)
+    validate_feed(feed, strict=args.strict).raise_for_errors()
+    graph = MobilityGraph(feed, profile)
+
+    starts = resolve_starts(graph, args.start)
+    targets = resolve_targets(graph, args.targets)
+    results = graph.all_paths(starts, targets)
+    plan = build_plan(
+        graph,
+        starts,
+        targets,
+        max_steps=max(1, args.max_steps),
+        profile=profile,
+        results=results,
+    )
+    _write_output(
+        render_plan(plan, _resolve_format(args)),
+        getattr(args, "output", None),
+        bool(getattr(args, "quiet", False)),
+    )
+    if args.fail_if_residual and plan.remaining_paths:
+        return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _cmd_simulate(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    profile = _load_profile(args)
+    try:
+        simulation = simulate(
+            feed,
+            profile,
+            remove_edges=args.remove,
+            enforce_mfa_accounts=args.mfa,
+            disabled_services=args.disable_service,
+            removed_memberships=args.remove_member,
+            starts=args.start,
+            targets=args.targets,
+            strict=args.strict,
+        )
+    except PatchError as exc:
+        print("simulation error: {}".format(exc), file=sys.stderr)
+        return EXIT_USAGE
+
+    _write_output(
+        render_simulation(simulation, _resolve_format(args)),
+        getattr(args, "output", None),
+        bool(getattr(args, "quiet", False)),
+    )
+    if args.save_patched:
+        target = Path(args.save_patched)
+        if target.parent and not target.parent.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(simulation.patched_feed.to_dict(), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        if not args.quiet:
+            print("wrote {}".format(target), file=sys.stderr)
+    if simulation.rejected:
+        # A change the tool could not apply means the answer describes a
+        # different scenario than the one that was asked for: say so loudly.
+        return EXIT_USAGE
+    if args.require_improvement:
+        verdict = simulation.diff.summary["verdict"] if simulation.diff else "unchanged"
+        if verdict != "improved":
+            return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _cmd_explain(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    profile = _load_profile(args)
+    validate_feed(feed, strict=False).raise_for_errors()
+    graph = MobilityGraph(feed, profile)
+    try:
+        dossier = explain(graph, args.node, profile=profile, targets=args.targets)
+    except KeyError:
+        print(
+            "error: no entity with id {!r} in {}".format(args.node, feed.source or "the feed"),
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    _write_output(
+        render_explain(dossier, _resolve_format(args)),
+        getattr(args, "output", None),
+        bool(getattr(args, "quiet", False)),
+    )
+    return EXIT_OK
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
     feed = load_feed(args.feed)
     result = validate_feed(feed, strict=args.strict)
@@ -304,6 +492,9 @@ def _cmd_profile(args: argparse.Namespace) -> int:
 _COMMANDS = {
     "run": _cmd_run,
     "diff": _cmd_diff,
+    "plan": _cmd_plan,
+    "simulate": _cmd_simulate,
+    "explain": _cmd_explain,
     "validate": _cmd_validate,
     "stats": _cmd_stats,
     "profile": _cmd_profile,

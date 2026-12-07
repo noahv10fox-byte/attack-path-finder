@@ -4,6 +4,55 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-12-07
+
+From *what is wrong* to *what do I change*. Planning, what-if simulation and
+per-node dossiers, all computed through the same feed-driven model as the report.
+
+### Added
+
+* **`apf plan`** — an ordered remediation plan built by greedy set cover over
+  *remediation units*: one local admin removal owns every `admin_access_share`
+  edge on that host, so a host with three shares is one step, not three. Every
+  step reports the paths it closes and what remains, `--max-steps` bounds the
+  work, and `--fail-if-residual` exits 1 when routes survive.
+* **`apf simulate`** — apply MFA enforcement, service disabling, membership
+  removal or edge removal to a *copy* of the feed and diff the result
+  (`text`, `json`, `markdown`, `sarif`). Rejected changes are reported loudly and
+  exit 2 instead of silently doing nothing; `--require-improvement` gates on the
+  verdict; `--save-patched` writes the simulated posture as the next baseline.
+* **`apf explain`** — a dossier for one account, host, group or share: score with
+  named factors and reasons, groups, inbound/outbound edges with protocol and
+  permission, reach in both directions, top routes, cheapest cuts and the controls
+  that apply.
+* **`Plan`, `PlanStep`, `Simulation`, `Change`, `PatchError`** exported from the
+  package, alongside `build_plan`, `simulate`, `explain` and `controls_for` for
+  library use.
+
+### Changed
+
+* `graph._protocols_for` is now the public `MobilityGraph.protocols_for`, shared
+  by the graph builder and the simulator so both agree on what a host exposes.
+* `metadata` is validated: `E_METADATA_TYPE` for a non-object and
+  `E_METADATA_TOO_DEEP` beyond 8 levels, because reports serialise it.
+  A non-object `metadata` is preserved during parsing so it is reported instead
+  of silently dropped.
+* Disabling the last modelled service on a host now clears that host's
+  reachability, since an edge to a host with no way in is a contradiction.
+* `enforce_mfa` says so when MFA was already enforced instead of claiming a change.
+
+### Fixed
+
+* Deeply nested JSON raises a clean `FeedError` rather than a `RecursionError`
+  traceback, and metadata depth is bounded iteratively.
+
+### Tests
+
+* 239 tests (was 185): planning (grouping, budget, determinism, residual paths),
+  simulation (every patch type, rejection paths, feed immutability), dossiers
+  (all four node kinds, own-group exclusion, renderers), the new CLI contract and
+  the metadata hardening.
+
 ## [1.0.0] — 2026-12-07
 
 First packaged release. The reachability model, scoring and diff are now stable

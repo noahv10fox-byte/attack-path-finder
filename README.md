@@ -30,6 +30,9 @@ From that graph it answers four practical questions:
 | Which hosts carry lateral surface? | `host_posture` |
 | What can each identity actually reach? | `sensitive_resource_reachability`, `blast_radius`, `attack_paths` |
 | What do I fix first? | `choke_points` — single edges whose removal closes the most routes |
+| In what order, and how far does it get me? | `apf plan` — an ordered plan with the paths each step closes |
+| Is this change worth doing? | `apf simulate` — apply it to a copy and read the diff before touching anything |
+| Why is this identity critical? | `apf explain feed.json u-admin` — one dossier, every factor |
 | Did the change help? | `apf diff before.json after.json` |
 
 Findings are emitted in eight categories, each with a score, the reasons behind
@@ -83,6 +86,15 @@ apf run examples/posture.json --format sarif -o reports/posture.sarif
 
 # 8. Fail CI when something critical is reachable
 apf run examples/posture.json --fail-on critical
+
+# 9. The ordered fix list, with the cost of every step
+apf plan examples/posture.json
+
+# 10. "What if we enforce MFA here?" — ask before you change anything
+apf simulate examples/posture.json --mfa u-admin --save-patched /tmp/next.json
+
+# 11. One identity, end to end
+apf explain examples/posture.json u-admin
 ```
 
 ## What the output looks like
@@ -206,6 +218,55 @@ from a risk index over finding severities, so a pipeline can gate on it:
 apf diff before.json after.json --fail-on-regression
 ```
 
+## From findings to a plan
+
+A choke point ranks one edge. A plan answers the question an operator actually
+asks: *what do I do on Monday, in what order, and when can I stop?*
+
+```
+$ apf plan examples/posture.json
+paths    : 11 initially, 11 closed (100%), 0 remaining
+complete : yes
+
+Steps
+-----
+1. [local_admin       ] svc-backup -> h-file01   closes 3 path(s), 8 left
+   affects 3 edges on the same object
+   Remove the local admin right for this identity on the host, rotate the
+   shared secret, and use per-host LAPS
+2. [local_admin       ] u-juan -> h-file01   closes 3 path(s), 5 left
+...
+```
+
+Three decisions make the planner different from a ranked list:
+
+* **It groups by real change, not by edge.** Removing one local admin right owns
+  every `admin_access_share` edge on that host, so the plan shows one step, not
+  three. A plan you cannot execute is a plan nobody follows.
+* **It re-measures after every step.** Each step reports how many routes it
+  closed and how many remain, so the marginal value of step 5 is visible before
+  you pay for it.
+* **It is greedy set cover, and says so.** It produces a small, explainable plan
+  quickly; it does not claim to be minimal. `--max-steps` bounds the work and
+  `--fail-if-residual` turns "routes survived" into an exit code.
+
+`apf simulate` is the same model in reverse: patch a *copy* of the feed and diff
+it against the original, with no file written unless you ask.
+
+```bash
+apf simulate posture.json --mfa u-admin --disable-service h-file01:smb \
+                          --remove local_admin_on:u-juan->h-file01 \
+                          --require-improvement
+```
+
+Every requested change is reported as applied or rejected — a rejected patch is
+a usage error (exit 2), never a silent no-op — and `--save-patched` writes the
+simulated posture so it can become the next iteration's baseline.
+
+`apf explain` closes the loop for the person holding the ticket: score and the
+factors behind it, groups, inbound and outbound edges, what the node can reach,
+the routes, the cheapest cuts, and the controls that apply.
+
 ## CI integration
 
 Exit codes are part of the contract:
@@ -244,9 +305,12 @@ src/attack_path_finder/
 ├── findings.py    the eight finding categories
 ├── analysis.py    one run: graph + findings + provenance
 ├── diffing.py     four-layer before/after comparison
+├── plan.py        greedy set cover over remediation units, with residual risk
+├── simulate.py    patch a copy of the feed, then diff it
+├── explain.py     one-node dossier: score, edges, reach, paths, cuts, controls
 ├── report.py      text / json / markdown / sarif renderers
 └── cli.py         subcommands and exit codes
-tests/             185 tests, no network, no fixtures from a real environment
+tests/             239 tests, no network, no fixtures from a real environment
 examples/          fictional feeds: a baseline and its remediated version
 docs/              feed format, scoring model, real-export mapping, threat model
 ```
@@ -267,6 +331,8 @@ docs/              feed format, scoring model, real-export mapping, threat model
 * [Feed format](docs/feed-format.md) — every field, every validation code.
 * [Scoring model](docs/scoring.md) — weights, formulas, profiles, overrides.
 * [Mapping real exports](docs/mapping.md) — AD/CMDB/scanner → feed, field by field.
+* [Planning and simulation](docs/planning.md) — how `plan`, `simulate` and
+  `explain` decide, and where their limits are.
 * [Threat model](docs/threat-model.md) — what this tool is and is not.
 
 ## Development

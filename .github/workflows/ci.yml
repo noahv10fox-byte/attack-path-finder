@@ -55,6 +55,17 @@ jobs:
           PY
           apf diff examples/posture.json examples/posture-improved.json --format markdown > /tmp/diff.md
           grep -q "Improved" /tmp/diff.md
+          apf plan examples/posture.json --format json > /tmp/plan.json
+          python - <<'PY'
+          import json
+          plan = json.load(open("/tmp/plan.json", encoding="utf-8"))
+          assert plan["complete"] and plan["steps"]
+          print("plan steps:", [step["unit"] for step in plan["steps"]])
+          PY
+          apf simulate examples/posture.json --mfa u-admin --require-improvement > /tmp/sim.txt
+          grep -q "IMPROVED" /tmp/sim.txt
+          apf explain examples/posture.json u-admin --format json > /tmp/dossier.json
+          grep -q '"risk_level"' /tmp/dossier.json
 
   package:
     name: build and install

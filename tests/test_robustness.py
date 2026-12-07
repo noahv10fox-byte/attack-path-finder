@@ -146,3 +146,35 @@ def test_report_handles_full_inventory_of_edge_cases():
 
     for fmt in FORMATS:
         assert render_analysis(analysis, fmt)
+
+
+def test_absurdly_nested_json_is_a_clean_error(tmp_path):
+    """A 5 000-deep document must not escape as a RecursionError traceback."""
+    path = tmp_path / "deep.json"
+    path.write_text(
+        '{"metadata": ' + "[" * 5000 + "]" * 5000 + "}",
+        encoding="utf-8",
+    )
+    feed = load_feed(str(path))  # parsing is iterative: no stack blow-up
+    result = validate_feed(feed)  # and the document is refused with a message
+    assert not result.ok
+    assert any(issue.code == "E_METADATA_TOO_DEEP" for issue in result.errors)
+
+
+def test_deep_metadata_is_rejected_by_validation():
+    metadata: Dict[str, Any] = {}
+    node = metadata
+    for _ in range(12):
+        node["nested"] = {}
+        node = node["nested"]
+
+    result = validate_feed(Feed.from_dict({"metadata": metadata}))
+    assert not result.ok
+    assert any(issue.code == "E_METADATA_TOO_DEEP" for issue in result.errors)
+
+
+def test_shallow_metadata_is_accepted():
+    metadata = {"exported_by": "script", "scope": {"domain": "corp", "tags": ["a", "b"]}}
+    result = validate_feed(Feed.from_dict({"metadata": metadata}))
+    assert result.ok
+    assert not any(issue.code.startswith("E_METADATA") for issue in result.issues)

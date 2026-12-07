@@ -685,3 +685,393 @@ def _diff_markdown(diff: DiffResult) -> str:
         out.append("")
 
     return "\n".join(out).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Remediation plan
+# ---------------------------------------------------------------------------
+
+
+def render_plan(plan: Any, fmt: str = "text") -> str:
+    if fmt == "json":
+        return _as_json(plan.to_dict())
+    if fmt == "markdown":
+        return _plan_markdown(plan)
+    return _plan_text(plan)
+
+
+def _plan_text(plan: Any) -> str:
+    lines: List[str] = []
+    lines.append("=" * 78)
+    lines.append("ATTACK PATH FINDER — remediation plan")
+    lines.append("=" * 78)
+    lines.append("targets  : {}".format(", ".join(plan.targets) or "none"))
+    lines.append("starts   : {} identities".format(len(plan.starts)))
+    lines.append(
+        "paths    : {} initially, {} closed ({:.0%}), {} remaining".format(
+            plan.initial_paths,
+            plan.initial_paths - plan.remaining_paths,
+            plan.closed_fraction,
+            plan.remaining_paths,
+        )
+    )
+    lines.append("complete : {}".format("yes" if plan.complete else "no"))
+    lines.append("")
+    if not plan.steps:
+        lines.append("No paths to close: nothing to plan.")
+        lines.append("")
+        return "\n".join(lines)
+
+    lines.append("Steps")
+    lines.append("-----")
+    for step in plan.steps:
+        lines.append(
+            "{}. [{:<18}] {} -> {}   closes {} path(s), {} left".format(
+                step.index,
+                step.unit,
+                step.source,
+                step.destination,
+                step.paths_closed,
+                step.paths_remaining,
+            )
+        )
+        if len(step.edges) > 1:
+            lines.append(
+                "   affects {} edges on the same object".format(len(step.edges))
+            )
+        lines.append("   {}".format(step.action))
+    lines.append("")
+    if plan.residual_paths:
+        lines.append("Residual paths after the plan")
+        lines.append("-----------------------------")
+        for path in plan.residual_paths[:5]:
+            lines.append(
+                "  risk {:.1f}  {}".format(path["risk"], " -> ".join(path["path"]))
+            )
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _plan_markdown(plan: Any) -> str:
+    out: List[str] = []
+    out.append("# Remediation plan")
+    out.append("")
+    out.append(
+        "**{} paths** initially · **{} closed ({:.0%})** · **{} remaining**".format(
+            plan.initial_paths,
+            plan.initial_paths - plan.remaining_paths,
+            plan.closed_fraction,
+            plan.remaining_paths,
+        )
+    )
+    out.append("")
+    out.append(
+        "Targets: {}  \nStarts: {} identities".format(
+            ", ".join("`{}`".format(t) for t in plan.targets) or "—",
+            len(plan.starts),
+        )
+    )
+    out.append("")
+    if not plan.steps:
+        out.append("No paths to close: nothing to plan.")
+        return "\n".join(out).rstrip() + "\n"
+    out.append("| # | Change | Edges | Paths closed | Remaining | Action |")
+    out.append("| ---: | --- | ---: | ---: | ---: | --- |")
+    for step in plan.steps:
+        out.append(
+            "| {} | `{}` {} → {} | {} | {} | {} | {} |".format(
+                step.index,
+                step.unit,
+                step.source,
+                step.destination,
+                len(step.edges),
+                step.paths_closed,
+                step.paths_remaining,
+                step.action,
+            )
+        )
+    out.append("")
+    if plan.residual_paths:
+        out.append("## Residual paths")
+        out.append("")
+        for path in plan.residual_paths[:5]:
+            out.append(
+                "- `risk {:.1f}` {}".format(
+                    path["risk"], " → ".join("`{}`".format(n) for n in path["path"])
+                )
+            )
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Node dossier
+# ---------------------------------------------------------------------------
+
+
+def render_explain(dossier: Mapping[str, Any], fmt: str = "text") -> str:
+    if fmt == "json":
+        return _as_json(dossier)
+    if fmt == "markdown":
+        return _explain_markdown(dossier)
+    return _explain_text(dossier)
+
+
+def _explain_lines(dossier: Mapping[str, Any]) -> List[str]:
+    lines: List[str] = []
+    score = dossier["score"]
+    lines.append(
+        "{} ({})".format(dossier["label"], dossier["kind"])
+    )
+    lines.append(
+        "id      : {}   tier: {}".format(dossier["node"], dossier["tier"])
+    )
+    lines.append(
+        "score   : {:.1f} / 10   risk: {}".format(score["score"], score["risk_level"])
+    )
+    if score.get("factors"):
+        lines.append(
+            "factors : {}".format(
+                "  ".join(
+                    "{}={}".format(name, value)
+                    for name, value in sorted(score["factors"].items())
+                    if value
+                )
+                or "none"
+            )
+        )
+    if score.get("reasons"):
+        lines.append("reasons : {}".format("; ".join(score["reasons"])))
+    if dossier.get("attributes"):
+        lines.append(
+            "attrs   : {}".format(
+                "  ".join(
+                    "{}={}".format(key, value)
+                    for key, value in sorted(dossier["attributes"].items())
+                )
+            )
+        )
+    if dossier.get("groups"):
+        lines.append(
+            "groups  : {}".format(", ".join(g["name"] for g in dossier["groups"]))
+        )
+    lines.append("")
+
+    if dossier["outbound"]:
+        lines.append(
+            "Can act on ({} edge(s))".format(dossier["stats"]["outbound_edges"])
+        )
+        lines.append("-------------------------")
+        for edge in dossier["outbound"]:
+            lines.append(
+                "  {:<22} -> {:<28} {}".format(
+                    edge["type"], edge["peer_label"], edge.get("via", "")
+                )
+            )
+        lines.append("")
+    if dossier["inbound"]:
+        lines.append(
+            "Acted on by ({} edge(s))".format(dossier["stats"]["inbound_edges"])
+        )
+        lines.append("--------------------------")
+        for edge in dossier["inbound"]:
+            lines.append(
+                "  {:<22} <- {:<28} {}".format(
+                    edge["type"], edge["peer_label"], edge.get("via", "")
+                )
+            )
+        lines.append("")
+
+    if dossier["reach"]:
+        header = (
+            "Reachable sensitive targets"
+            if dossier["kind"] == "account"
+            else "Identities that can reach this node"
+        )
+        lines.append(header)
+        lines.append("-" * len(header))
+        for entry in dossier["reach"][:15]:
+            label = entry.get("label") or entry.get("account")
+            lines.append(
+                "  {:<32} {} hop(s){}".format(
+                    label,
+                    entry["hops"],
+                    "  score {}".format(entry["score"]) if "score" in entry else "",
+                )
+            )
+        lines.append("")
+
+    if dossier["paths"]:
+        lines.append("Top routes")
+        lines.append("----------")
+        for path in dossier["paths"][:5]:
+            lines.append(
+                "  risk {:<5} {}".format(
+                    path["risk"], " -> ".join(path["path"])
+                )
+            )
+        lines.append("")
+
+    if dossier["choke_points"]:
+        lines.append("Cheapest cuts for these routes")
+        lines.append("-------------------------------")
+        for choke in dossier["choke_points"]:
+            edge = choke["edge"]
+            lines.append(
+                "  {} -> {}  closes {} of {}  ({})".format(
+                    edge["src"],
+                    edge["dst"],
+                    choke["paths_closed"],
+                    choke["total_paths"],
+                    choke["action"],
+                )
+            )
+        lines.append("")
+
+    if dossier["controls"]:
+        lines.append("Controls")
+        lines.append("--------")
+        for control in dossier["controls"]:
+            lines.append(
+                "  [{}] {}".format(control["id"], control["action"])
+            )
+        lines.append("")
+    return lines
+
+
+def _explain_text(dossier: Mapping[str, Any]) -> str:
+    header = [
+        "=" * 78,
+        "ATTACK PATH FINDER — node dossier",
+        "=" * 78,
+    ]
+    return "\n".join(header + _explain_lines(dossier)).rstrip() + "\n"
+
+
+def _explain_markdown(dossier: Mapping[str, Any]) -> str:
+    score = dossier["score"]
+    out: List[str] = []
+    out.append("# {} (`{}`)".format(dossier["label"], dossier["node"]))
+    out.append("")
+    out.append("| | |")
+    out.append("| --- | --- |")
+    out.append("| Kind | `{}` |".format(dossier["kind"]))
+    out.append("| Tier | {} |".format(dossier["tier"]))
+    out.append(
+        "| Score | {:.1f} / 10 · **{}** |".format(score["score"], score["risk_level"])
+    )
+    if score.get("reasons"):
+        out.append("| Reasons | {} |".format("; ".join(score["reasons"])))
+    out.append("| Edges | {} in / {} out |".format(
+        dossier["stats"]["inbound_edges"], dossier["stats"]["outbound_edges"]
+    ))
+    out.append("")
+
+    if dossier["outbound"]:
+        out.append("## Can act on")
+        out.append("")
+        out.append("| Edge | Target | Via |")
+        out.append("| --- | --- | --- |")
+        for edge in dossier["outbound"][:25]:
+            out.append(
+                "| `{}` | `{}` | {} |".format(
+                    edge["type"], edge["peer_label"], edge.get("via", "")
+                )
+            )
+        out.append("")
+    if dossier["inbound"]:
+        out.append("## Acted on by")
+        out.append("")
+        out.append("| Edge | Source | Via |")
+        out.append("| --- | --- | --- |")
+        for edge in dossier["inbound"][:25]:
+            out.append(
+                "| `{}` | `{}` | {} |".format(
+                    edge["type"], edge["peer_label"], edge.get("via", "")
+                )
+            )
+        out.append("")
+
+    if dossier["paths"]:
+        out.append("## Top routes")
+        out.append("")
+        for path in dossier["paths"][:5]:
+            out.append(
+                "- `risk {:.1f}` {}".format(
+                    path["risk"], " → ".join("`{}`".format(n) for n in path["path"])
+                )
+            )
+        out.append("")
+
+    if dossier["choke_points"]:
+        out.append("## Cheapest cuts")
+        out.append("")
+        out.append("| Edge | Closes | Action |")
+        out.append("| --- | ---: | --- |")
+        for choke in dossier["choke_points"]:
+            edge = choke["edge"]
+            out.append(
+                "| `{}` {} → {} | {} of {} | {} |".format(
+                    edge["type"],
+                    edge["src"],
+                    edge["dst"],
+                    choke["paths_closed"],
+                    choke["total_paths"],
+                    choke["action"],
+                )
+            )
+        out.append("")
+
+    if dossier["controls"]:
+        out.append("## Controls")
+        out.append("")
+        for control in dossier["controls"]:
+            out.append("- **{}** — {}".format(control["id"], control["action"]))
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# What-if simulation
+# ---------------------------------------------------------------------------
+
+
+def render_simulation(simulation: Any, fmt: str = "text") -> str:
+    if fmt == "json":
+        return _as_json(simulation.to_dict())
+    if fmt == "sarif":
+        return _as_json(_diff_sarif(simulation.diff))
+    changes: List[str] = []
+    for change in simulation.changes:
+        status = "applied" if change.applied else "REJECTED"
+        changes.append(
+            "  [{}] {:<20} {} — {}".format(status, change.kind, change.target, change.detail)
+        )
+    header = [
+        "=" * 78,
+        "ATTACK PATH FINDER — what-if simulation",
+        "=" * 78,
+        "changes applied: {}".format(
+            sum(1 for c in simulation.changes if c.applied)
+        ),
+        "changes rejected: {}".format(len(simulation.rejected)),
+        "",
+    ] + changes + [""]
+
+    if fmt == "markdown":
+        out = ["# What-if simulation", "", "| Status | Change | Target | Detail |",
+               "| --- | --- | --- | --- |"]
+        for change in simulation.changes:
+            out.append(
+                "| {} | `{}` | `{}` | {} |".format(
+                    "applied" if change.applied else "rejected",
+                    change.kind,
+                    change.target,
+                    change.detail,
+                )
+            )
+        out.append("")
+        out.append(_diff_markdown(simulation.diff))
+        return "\n".join(out)
+
+    return "\n".join(header) + _diff_text(simulation.diff)

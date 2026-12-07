@@ -13,7 +13,10 @@ is derived from them; there is no hidden default and no inferred reachability.
 }
 ```
 
-`metadata` is free-form provenance and is echoed in reports. Every other
+`metadata` is free-form provenance and is echoed in reports. It must be a JSON
+object nested at most 8 levels deep (`E_METADATA_TYPE`, `E_METADATA_TOO_DEEP`):
+reports serialise it, so a pathological document would move the stack problem
+from parsing to reporting. Every other
 top-level key is ignored with a warning, because a misspelled section
 (`"acounts"`) would otherwise analyse as an empty environment.
 

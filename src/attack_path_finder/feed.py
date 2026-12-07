@@ -120,6 +120,10 @@ class Feed:
             raise FeedError("feed root must be a JSON object, got {}".format(type(data).__name__))
         metadata = data.get("metadata")
         extra = {k: v for k, v in data.items() if k not in KNOWN_TOP_LEVEL}
+        if metadata is not None and not isinstance(metadata, dict):
+            # Keep the offending value so validation can report it instead of
+            # the tool pretending the metadata was simply absent.
+            extra["metadata"] = metadata
         return cls(
             accounts=list(data.get("accounts") or []),
             hosts=list(data.get("hosts") or []),
@@ -182,6 +186,12 @@ def load_feed(path: str | Path) -> Feed:
                 exc.lineno, exc.colno, exc.msg
             )
         ) from exc
+    except RecursionError as exc:
+        # Deeply nested arrays are a cheap way to exhaust the stack in a parser.
+        raise FeedError(
+            "feed JSON is nested too deeply to parse safely; flatten the structure "
+            "or split the export"
+        ) from exc
 
     return Feed.from_dict(data, source=source)
 
@@ -235,6 +245,7 @@ def validate_feed(feed: Feed | Dict[str, Any], strict: bool = False) -> Validati
     for name in SECTIONS:
         known[name] = _collect_ids(sections[name], name, error)
 
+    _check_metadata(feed, error)
     _check_unknown_top_level(feed, warn)
     _check_accounts(sections["accounts"], known, error, warn)
     _check_hosts(sections["hosts"], known, error, warn)
@@ -278,6 +289,51 @@ def _collect_ids(
             continue
         seen[key] = ident
     return seen
+
+
+def _json_depth(value: Any, limit: int = 8) -> int:
+    """Iterative maximum container depth; 0 for scalars.
+
+    Rendering echoes metadata into reports, so an absurdly nested document would
+    move the stack problem from parsing to reporting. Rejecting it at validation
+    keeps every downstream ``json.dumps`` safe.
+    """
+    deepest = 0
+    stack: List[Tuple[Any, int]] = [(value, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if isinstance(current, dict):
+            deepest = max(deepest, depth + 1)
+            if deepest > limit:
+                return deepest
+            stack.extend((item, depth + 1) for item in current.values())
+        elif isinstance(current, (list, tuple)):
+            deepest = max(deepest, depth + 1)
+            if deepest > limit:
+                return deepest
+            stack.extend((item, depth + 1) for item in current)
+    return deepest
+
+
+def _check_metadata(feed: Feed, error: Any) -> None:
+    raw = feed.extra.get("metadata")
+    if raw is not None and not isinstance(raw, dict):
+        if _json_depth(raw) > 8:
+            error(
+                "E_METADATA_TOO_DEEP",
+                "metadata is nested far too deeply; flatten it to 8 levels or fewer",
+                "metadata",
+            )
+        else:
+            error("E_METADATA_TYPE", "metadata must be an object", "metadata")
+        return
+    depth = _json_depth(feed.metadata)
+    if depth > 8:
+        error(
+            "E_METADATA_TOO_DEEP",
+            "metadata is nested {} levels deep; flatten it to 8 or fewer".format(depth),
+            "metadata",
+        )
 
 
 def _check_unknown_top_level(feed: Feed, warn: Any) -> None:

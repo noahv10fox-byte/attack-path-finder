@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
+from ._version import __version__
 from .feed import Feed, ValidationResult, validate_feed
 from .findings import build_findings, resolve_starts, resolve_targets
 from .graph import MobilityGraph, PathResult
@@ -22,7 +23,7 @@ class Analysis:
     starts: List[str]
     targets: List[str]
     path_results: Dict[str, PathResult]
-    version: str = "1.0.0"
+    version: str = __version__
 
     @property
     def profile(self) -> ScoringProfile:
@@ -74,7 +75,7 @@ def analyze(
     targets: Optional[Sequence[str]] = None,
     validation: Optional[ValidationResult] = None,
     strict: bool = False,
-    version: str = "1.0.0",
+    version: str = __version__,
 ) -> Analysis:
     """Run the full analysis over one feed.
 

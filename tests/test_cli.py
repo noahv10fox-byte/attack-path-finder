@@ -174,3 +174,110 @@ def test_output_directory_is_created(example_feed, tmp_path):
     assert main(["run", str(example_feed), "-o", str(target)]) == EXIT_OK
     assert target.exists()
     json.loads(target.read_text(encoding="utf-8"))
+
+
+def test_plan_prints_steps(example_feed, capsys):
+    assert main(["plan", str(example_feed)]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "remediation plan" in out
+    assert "Steps" in out
+    assert "complete : yes" in out
+
+
+def test_plan_json_and_markdown(example_feed, tmp_path, capsys):
+    assert main(["plan", str(example_feed), "--format", "json"]) == EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["complete"] is True
+    assert payload["steps"]
+
+    target = tmp_path / "plan.md"
+    assert main(["plan", str(example_feed), "-o", str(target)]) == EXIT_OK
+    assert target.read_text(encoding="utf-8").startswith("# Remediation plan")
+
+
+def test_plan_fail_if_residual(example_feed):
+    assert (
+        main(["plan", str(example_feed), "--max-steps", "1", "--fail-if-residual"])
+        == EXIT_FINDINGS
+    )
+    assert (
+        main(["plan", str(example_feed), "--max-steps", "1"]) == EXIT_OK
+    )
+
+
+def test_simulate_mfa(example_feed, capsys):
+    assert main(["simulate", str(example_feed), "--mfa", "u-admin"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "what-if simulation" in out
+    assert "enforce_mfa" in out
+    assert "IMPROVED" in out
+
+
+def test_simulate_json(example_feed, capsys):
+    assert main(["simulate", str(example_feed), "--format", "json", "--remove",
+                 "local_admin_on:svc-backup->h-file01"]) == EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["changes"][0]["applied"] is True
+    assert payload["diff"]["summary"]["verdict"] == "improved"
+
+
+def test_simulate_sarif(example_feed, capsys):
+    assert main(["simulate", str(example_feed), "--format", "sarif"]) == EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["version"] == "2.1.0"
+
+
+def test_simulate_rejects_a_bad_spec(example_feed, capsys):
+    assert main(["simulate", str(example_feed), "--mfa", "ghost"]) == EXIT_USAGE
+
+
+def test_simulate_require_improvement(example_feed):
+    assert (
+        main(["simulate", str(example_feed), "--mfa", "u-admin", "--require-improvement"])
+        == EXIT_OK
+    )
+    # Already-MFA account: the change applies but the posture does not move.
+    assert (
+        main(["simulate", str(example_feed), "--mfa", "u-juan", "--require-improvement"])
+        == EXIT_FINDINGS
+    )
+    # A change the tool cannot apply is a usage error, not a silent no-op.
+    assert (
+        main(["simulate", str(example_feed), "--remove", "member_of:u-user->g-da"])
+        == EXIT_USAGE
+    )
+
+
+def test_explain_account(example_feed, capsys):
+    assert main(["explain", str(example_feed), "u-admin"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "node dossier" in out
+    assert "Controls" in out
+
+
+def test_explain_json(example_feed, capsys):
+    assert main(["explain", str(example_feed), "s-finance", "--format", "json"]) == EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["node"] == "s-finance"
+
+
+def test_explain_unknown_id(example_feed, capsys):
+    assert main(["explain", str(example_feed), "ghost"]) == EXIT_USAGE
+    assert "ghost" in capsys.readouterr().err
+
+
+def test_explain_markdown_file(example_feed, tmp_path):
+    target = tmp_path / "dossier.md"
+    assert main(["explain", str(example_feed), "u-admin", "-o", str(target)]) == EXIT_OK
+    assert target.read_text(encoding="utf-8").startswith("# ")
+
+
+def test_simulate_saves_the_patched_feed(example_feed, tmp_path):
+    target = tmp_path / "patched.json"
+    assert main(
+        ["simulate", str(example_feed), "--mfa", "u-admin", "--save-patched", str(target)]
+    ) == EXIT_OK
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    account = next(a for a in payload["accounts"] if a["id"] == "u-admin")
+    assert account["mfa"] is True
+    assert payload["accounts"] and payload["hosts"]

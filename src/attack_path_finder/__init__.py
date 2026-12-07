@@ -28,31 +28,42 @@ The package has no runtime dependencies and never opens a network connection.
 
 from __future__ import annotations
 
+from ._version import __version__
 from .analysis import analyze
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
+from .explain import controls_for, explain
 from .feed import Feed, load_feed, validate_feed
 from .graph import Edge, MobilityGraph, Path, PathResult
 from .models import Finding, FindingSet
+from .plan import Plan, PlanStep, build_plan
 from .scoring import ScoringProfile
-
-__version__ = "1.0.0"
+from .simulate import Change, PatchError, Simulation, simulate
 
 __all__ = [
     "ApfError",
+    "Change",
     "Edge",
     "Feed",
     "FeedError",
     "Finding",
     "FindingSet",
     "MobilityGraph",
+    "PatchError",
     "Path",
     "PathResult",
+    "Plan",
+    "PlanStep",
     "ProfileError",
     "ScoringProfile",
+    "Simulation",
     "__version__",
     "analyze",
+    "build_plan",
+    "controls_for",
     "diff_feeds",
+    "explain",
     "load_feed",
+    "simulate",
     "validate_feed",
 ]
