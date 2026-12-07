@@ -121,21 +121,6 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
             )
             id_kind[nid] = "account"
 
-    ACL_KINDS = {
-        "genericall",
-        "generic_all",
-        "genericwrite",
-        "generic_write",
-        "writedacl",
-        "write_dacl",
-        "writeowner",
-        "write_owner",
-        "forcechangepassword",
-        "force_change_password",
-        "dcsync",
-        "getchanges",
-        "getchangesall",
-    }
     acl_pending: List[Tuple[str, str, str, str]] = []
     for edge in edges:
         if not isinstance(edge, dict):
@@ -152,10 +137,9 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
             )
             continue
         if src not in id_kind or dst not in id_kind:
-            if kind in ACL_KINDS:
-                report.dropped.append(
-                    "acl edge with unknown endpoint: {} -> {} ({})".format(src, dst, kind_raw)
-                )
+            report.dropped.append(
+                "edge with unknown endpoint: {} -> {} ({})".format(src, dst, kind_raw)
+            )
             continue
         if kind in ("memberof", "member_of", "members") and id_kind.get(dst) == "group":
             group = next((g for g in groups if g["id"] == dst), None)
@@ -225,7 +209,7 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
         target = by_id.get(dst)
         if target is None:
             report.dropped.append(
-                "acl edge with unknown endpoint: {} -> {} ({})".format(src, dst, kind_raw)
+                "edge with unknown endpoint: {} -> {} ({})".format(src, dst, kind_raw)
             )
             continue
         target.setdefault("controlled_by", [])

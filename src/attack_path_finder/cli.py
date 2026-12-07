@@ -477,11 +477,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 for items in bfindings.values():
                     if isinstance(items, list):
                         for item in items:
-                            if isinstance(item, dict) and "id" in item:
+                            if isinstance(item, dict) and isinstance(item.get("id"), str):
                                 baseline_ids.add(item["id"])
             elif isinstance(bfindings, list):
                 for item in bfindings:
-                    if isinstance(item, dict) and "id" in item:
+                    if isinstance(item, dict) and isinstance(item.get("id"), str):
                         baseline_ids.add(item["id"])
             else:
                 print(
@@ -505,8 +505,23 @@ def _cmd_run(args: argparse.Namespace) -> int:
             except (ApfError, OSError, ValueError) as exc:
                 print("error: cannot analyze baseline feed: {}".format(exc), file=sys.stderr)
                 return EXIT_USAGE
-            baseline_ids = {f.id for f in baseline_analysis.findings.flat()}
-        current_ids = {f.id for f in analysis.findings.flat()}
+            baseline_outcome = (
+                apply_waivers(baseline_analysis.findings.flat(), waivers)
+                if waivers is not None
+                else None
+            )
+            baseline_ids = {
+                f.id
+                for f in (
+                    baseline_analysis.findings.flat()
+                    if baseline_outcome is None
+                    else [x for x in baseline_analysis.findings.flat() if not baseline_outcome.is_suppressed(x.id)]
+                )
+            }
+        from .waivers import active_findings
+
+        current_active = active_findings(analysis.findings.flat(), outcome)
+        current_ids = {f.id for f in current_active}
         new_ids = current_ids - baseline_ids
         if new_ids:
             print(
