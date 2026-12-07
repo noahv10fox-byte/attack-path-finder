@@ -65,8 +65,6 @@ _BANNER = (
 )
 
 
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROG,
@@ -544,7 +542,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 for f in (
                     baseline_analysis.findings.flat()
                     if baseline_outcome is None
-                    else [x for x in baseline_analysis.findings.flat() if not baseline_outcome.is_suppressed(x.id)]
+                    else [
+                        x
+                        for x in baseline_analysis.findings.flat()
+                        if not baseline_outcome.is_suppressed(x.id)
+                    ]
                 )
             }
         from .waivers import active_findings
@@ -709,9 +711,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
             print("error: simulation produced no patched feed", file=sys.stderr)
             return EXIT_USAGE
         with target.open("w", encoding="utf-8", newline="\n") as handle:
-            handle.write(
-                json.dumps(patched_feed.to_dict(), indent=2, sort_keys=True) + "\n"
-            )
+            handle.write(json.dumps(patched_feed.to_dict(), indent=2, sort_keys=True) + "\n")
         if not args.quiet:
             print("wrote {}".format(target), file=sys.stderr)
     if simulation.rejected:
@@ -1069,7 +1069,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sys.stderr.reconfigure(encoding="utf-8")
     except (ValueError, OSError):  # pragma: no cover
         pass
-    if getattr(sys.stderr, 'isatty', lambda: False)():
+    if getattr(sys.stderr, "isatty", lambda: False)():
         sys.stderr.write(_BANNER)
     if hasattr(sys.stdout, "reconfigure"):
         # Reports and help text carry non-ASCII labels; keep output decodable.
