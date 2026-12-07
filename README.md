@@ -1,0 +1,282 @@
+# Attack Path Finder
+
+**If an attacker controls this account, what can they reach?**
+
+Attack Path Finder turns authorized Active Directory, asset-inventory and scan
+exports into a lateral-movement graph, scores what each identity and host is
+worth to an attacker, and tells you which single change closes the most routes.
+
+![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Tests](https://img.shields.io/badge/tests-pytest-blue)
+![Output](https://img.shields.io/badge/output-text%20%7C%20json%20%7C%20markdown%20%7C%20sarif-lightgrey)
+
+---
+
+## What it does
+
+It models **posture, not exploitation**. Every edge in the graph is a relationship
+your own exports assert — a group membership, a host the feed says an account can
+reach, a share ACL, a local admin assignment. The tool never guesses that "every
+domain user can touch every server", never touches the network, and never runs a
+single exploitation technique.
+
+From that graph it answers four practical questions:
+
+| Question | Answer |
+| --- | --- |
+| Which identities are over-privileged or over-exposed? | `excessive_privilege`, `credential_reuse` |
+| Which hosts carry lateral surface? | `host_posture` |
+| What can each identity actually reach? | `sensitive_resource_reachability`, `blast_radius`, `attack_paths` |
+| What do I fix first? | `choke_points` — single edges whose removal closes the most routes |
+| Did the change help? | `apf diff before.json after.json` |
+
+Findings are emitted in eight categories, each with a score, the reasons behind
+it, and the controls that would close it.
+
+## Install
+
+Nothing to install for a quick look:
+
+```bash
+git clone https://github.com/noahv10fox-byte/attack-path-finder.git
+cd attack-path-finder
+python apf.py run examples/posture.json
+```
+
+As a command on your PATH (no runtime dependencies):
+
+```bash
+pipx install .
+# or
+pip install .
+apf --help
+```
+
+Requires Python 3.9+. There is no third-party runtime dependency, no network
+access, and no telemetry.
+
+## Quickstart
+
+```bash
+# 1. Validate an export before trusting its conclusions
+apf validate examples/posture.json --strict
+
+# 2. Inventory and graph shape
+apf stats examples/posture.json
+
+# 3. Full analysis
+apf run examples/posture.json
+
+# 4. One identity, two crown jewels
+apf run examples/posture.json --start u-maria --target s-finance s-hr
+
+# 5. What changed since last week, and did it help?
+apf diff examples/posture.json examples/posture-improved.json
+
+# 6. A report for the ticket / the PR
+apf run examples/posture.json --format markdown -o reports/posture.md
+
+# 7. SARIF for GitHub code scanning
+apf run examples/posture.json --format sarif -o reports/posture.sarif
+
+# 8. Fail CI when something critical is reachable
+apf run examples/posture.json --fail-on critical
+```
+
+## What the output looks like
+
+```
+==============================================================================
+ATTACK PATH FINDER — posture reachability report
+==============================================================================
+feed            : examples\posture.json
+inventory       : 6 accounts, 4 hosts, 4 groups, 4 shares
+graph           : 29 edges
+                  member_of=5  can_reach_host=9  local_admin_on=4
+                  can_access_share=5  admin_access_share=6
+scoring profile : default
+starts / targets: 6 identities -> 5 resources
+risk            : CRITICAL (critical 1, high 7, medium 11, low 13)
+
+Choke points (fix these first)
+------------------------------
+RISK  SCORE  SUBJECT                         WHY
+----  -----  ------------------------------  ---------------------------------------------
+LOW   3.4    FINANCE -> \\FILE01\finance     Removing this edge closes 2 of 11 paths (18%)
+LOW   3.2    helpdesk -> SERVER ADMINS       Removing this edge closes 1 of 11 paths (9%)
+LOW   2.7    admin_desa -> DOMAIN ADMINS     Removing this edge closes 1 of 11 paths (9%)
+```
+
+Every finding carries machine-readable detail too:
+
+```json
+{
+  "id": "APF-CHOKE-can_access_share-g-finance--s-finance",
+  "category": "choke_points",
+  "risk_level": "low",
+  "score": 3.43,
+  "summary": "Removing this edge closes 2 of 11 paths (18%)",
+  "controls": [{ "id": "CHOKE:can_access_share", "action": "Tighten the ACL to a dedicated group ..." }],
+  "evidence": {
+    "paths_closed": 2,
+    "total_paths": 11,
+    "path_coverage": 0.182,
+    "max_path_risk": 4.5,
+    "cuts_all_paths_for": []
+  }
+}
+```
+
+## How reachability is decided
+
+Five edge types, all feed-driven:
+
+| Edge | From → to | Source field |
+| --- | --- | --- |
+| `member_of` | account → group | `groups[].members` |
+| `nested_group` | group → group | `groups[].members` (group id) |
+| `can_reach_host` | account → host | `hosts[].reachable_accounts` (+ `reachable_via`) |
+| `local_admin_on` | account → host | `hosts[].local_admin_accounts` |
+| `can_access_share` | account/group → share | `shares[].allowed_accounts` / `allowed_groups` |
+| `admin_access_share` | account → share | derived: local admin of `shares[].host` |
+
+Two deliberate design choices matter more than the rest:
+
+* **No blanket reachability.** A host is reachable only by the accounts the feed
+  lists for it. If your reachability export is missing, you get an empty result —
+  which is the conversation you want, and why `apf validate` reports dangling ids
+  instead of silently dropping them.
+* **Reaching a host is not owning its data.** Only a *local administrator* of a
+  host inherits the shares it serves (`admin_access_share`). A plain SMB user
+  who can reach `FILE01` does not automatically read every share on it.
+
+## Scoring
+
+Scores are 0–10 and fully explained: every point is attributed to a named factor,
+and `--format json` returns the factor breakdown so a reviewer can audit the
+number without reading the code.
+
+```
+account = privileged + no_mfa + high_privilege_group + credential_reuse
+        + delegation + tier0 + service_account          (clamped to 10)
+host    = local_admin_accounts + rdp + smb + winrm
+        + stored_creds_files + gpo_weaknesses + tier0   (clamped to 10)
+path    = sum(edge weights) + 0.5 × best node score      (clamped to 10)
+```
+
+Weights, thresholds and search limits live in a JSON profile, so tuning never
+means editing code:
+
+```bash
+apf profile --write scoring.json     # a documented starting point
+apf run examples/posture.json --profile scoring.json
+```
+
+When a field is not expressible as a weight — "adminCount set but no logon in 90
+days", say — override exactly one method:
+
+```python
+from attack_path_finder import MobilityGraph, ScoringProfile, analyze
+
+class MyProfile(ScoringProfile):
+    def score_account(self, account_id, account, graph):
+        score = super().score_account(account_id, account, graph)
+        if account.get("adminCount") and account.get("stale_days", 0) > 90:
+            return Score(10.0, score.reasons + ("stale admin",), score.factors)
+        return score
+
+analysis = analyze(feed, MyProfile.default())
+```
+
+## Before/after diff
+
+`apf diff` compares four layers, cheapest to most meaningful:
+
+1. **Edges** added, removed, or changed strength (`read` → `read_write`).
+2. **Scores** per node, with the exact factors that moved (`no_mfa: 2.0 → 0.0`).
+3. **Findings** added, resolved, or changed severity.
+4. **Paths** opened and closed, per start identity.
+
+It ends with a verdict — `improved`, `regressed`, `mixed`, `unchanged` — computed
+from a risk index over finding severities, so a pipeline can gate on it:
+
+```bash
+apf diff before.json after.json --fail-on-regression
+```
+
+## CI integration
+
+Exit codes are part of the contract:
+
+| Code | Meaning |
+| ---: | --- |
+| `0` | analysis completed, nothing met the threshold |
+| `1` | findings met `--fail-on`, or a regression was detected |
+| `2` | feed, profile or arguments were unusable |
+
+```yaml
+- name: Posture gate
+  run: |
+    pipx install .
+    apf validate posture.json --strict
+    apf run posture.json --fail-on high --format sarif -o posture.sarif
+
+- name: Upload SARIF
+  if: always()
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: posture.sarif
+```
+
+`--strict` promotes every validation warning to an error, which is what CI
+should use: a reference to a principal that no longer exists means the export and
+the analysis disagree about the environment.
+
+## Repository layout
+
+```
+src/attack_path_finder/
+├── feed.py        load + validate (size caps, id collisions, cycles, dangling refs)
+├── graph.py       edge construction, bounded path search, choke points, tiers
+├── scoring.py     weights, thresholds, the single scoring override point
+├── findings.py    the eight finding categories
+├── analysis.py    one run: graph + findings + provenance
+├── diffing.py     four-layer before/after comparison
+├── report.py      text / json / markdown / sarif renderers
+└── cli.py         subcommands and exit codes
+tests/             185 tests, no network, no fixtures from a real environment
+examples/          fictional feeds: a baseline and its remediated version
+docs/              feed format, scoring model, real-export mapping, threat model
+```
+
+## Safety and ethics
+
+* Only analyze environments you are authorized to assess.
+* The tool is read-only by design: no network connection, no authentication, no
+  exploitation, no credential use. It parses JSON and computes.
+* Exports contain sensitive inventory. `.gitignore` excludes generated reports;
+  never commit a real `posture.json`.
+* Untrusted input is bounded: 64 MiB file cap, 250k entity cap, acyclic nesting
+  required, and every traversal has an expansion budget. See
+  [docs/threat-model.md](docs/threat-model.md).
+
+## Documentation
+
+* [Feed format](docs/feed-format.md) — every field, every validation code.
+* [Scoring model](docs/scoring.md) — weights, formulas, profiles, overrides.
+* [Mapping real exports](docs/mapping.md) — AD/CMDB/scanner → feed, field by field.
+* [Threat model](docs/threat-model.md) — what this tool is and is not.
+
+## Development
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest
+ruff check .
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

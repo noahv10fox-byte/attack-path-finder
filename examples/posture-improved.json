@@ -1,0 +1,172 @@
+{
+  "_comment": "The same environment after a remediation pass: MFA enforced, local admin reuse removed, privileges trimmed. Diff this against posture.json to see what improved.",
+  "metadata": {
+    "organization": "Example Corp",
+    "collected_at": "2026-12-14",
+    "sources": ["AD export", "CMDB export", "authenticated SMB/RDP scan", "share ACL report"],
+    "scope": "corp.example.internal",
+    "change": "MFA enforced, LAPS deployed, membership trimmed, stored credentials removed"
+  },
+  "accounts": [
+    {
+      "id": "u-juan",
+      "name": "juan.carcamo",
+      "type": "domain_user",
+      "tier": 2,
+      "mfa": true,
+      "is_admin": false,
+      "reused_credentials": false
+    },
+    {
+      "id": "u-maria",
+      "name": "maria.gonzalez",
+      "type": "domain_user",
+      "tier": 2,
+      "mfa": true,
+      "is_admin": false,
+      "reused_credentials": false
+    },
+    {
+      "id": "u-admin",
+      "name": "admin_desa",
+      "type": "domain_admin",
+      "tier": 0,
+      "mfa": true,
+      "is_admin": true,
+      "ticket_granting": true,
+      "reused_credentials": false
+    },
+    {
+      "id": "u-helpdesk",
+      "name": "helpdesk",
+      "type": "domain_user",
+      "tier": 1,
+      "mfa": true,
+      "is_admin": false,
+      "reused_credentials": false
+    },
+    {
+      "id": "svc-backup",
+      "name": "svc_backup",
+      "type": "service_account",
+      "tier": 1,
+      "is_admin": false,
+      "can_delegate": false,
+      "reused_credentials": false
+    },
+    {
+      "id": "u-legacy",
+      "name": "legacy_app",
+      "type": "domain_user",
+      "tier": 2,
+      "mfa": true,
+      "is_admin": false,
+      "reused_credentials": false
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-domain-admins",
+      "name": "DOMAIN ADMINS",
+      "is_high_privilege": true,
+      "members": ["u-admin"]
+    },
+    {
+      "id": "g-server-admins",
+      "name": "SERVER ADMINS",
+      "is_high_privilege": true,
+      "members": []
+    },
+    {
+      "id": "g-finance",
+      "name": "FINANCE",
+      "is_high_privilege": false,
+      "members": ["u-maria"]
+    },
+    {
+      "id": "g-backup-operators",
+      "name": "BACKUP OPERATORS",
+      "is_high_privilege": false,
+      "members": ["svc-backup"]
+    }
+  ],
+  "hosts": [
+    {
+      "id": "h-dc01",
+      "name": "DC01",
+      "os": "Windows Server 2022",
+      "tier": 0,
+      "exposed_smb": true,
+      "reachable_accounts": ["u-admin"],
+      "reachable_via": ["smb"]
+    },
+    {
+      "id": "h-file01",
+      "name": "FILE01",
+      "os": "Windows Server 2019",
+      "tier": 1,
+      "exposed_smb": true,
+      "local_admin_accounts": [],
+      "stored_creds_files": false,
+      "gpo_weaknesses": false,
+      "reachable_accounts": ["u-maria", "u-juan"],
+      "reachable_via": ["smb"]
+    },
+    {
+      "id": "h-admin01",
+      "name": "ADMIN01",
+      "os": "Windows Server 2019",
+      "tier": 1,
+      "exposed_rdp": true,
+      "local_admin_accounts": [],
+      "stored_creds_files": false,
+      "gpo_weaknesses": false,
+      "reachable_accounts": ["u-helpdesk"],
+      "reachable_via": ["rdp"]
+    },
+    {
+      "id": "h-app02",
+      "name": "APP02",
+      "os": "Windows Server 2016",
+      "tier": 2,
+      "exposed_smb": true,
+      "gpo_weaknesses": false,
+      "reachable_accounts": ["u-maria"],
+      "reachable_via": ["smb"]
+    }
+  ],
+  "shares": [
+    {
+      "id": "s-finance",
+      "path": "\\\\FILE01\\finance",
+      "host": "h-file01",
+      "allowed_groups": ["g-finance"],
+      "permissions": "read_write",
+      "sensitive": true
+    },
+    {
+      "id": "s-backups",
+      "path": "\\\\FILE01\\backups",
+      "host": "h-file01",
+      "allowed_accounts": ["svc-backup"],
+      "permissions": "read",
+      "sensitive": true
+    },
+    {
+      "id": "s-hr",
+      "path": "\\\\FILE01\\hr",
+      "host": "h-file01",
+      "allowed_accounts": ["u-admin"],
+      "permissions": "read",
+      "sensitive": true
+    },
+    {
+      "id": "s-public",
+      "path": "\\\\APP02\\public",
+      "host": "h-app02",
+      "allowed_accounts": ["u-maria"],
+      "permissions": "read",
+      "sensitive": false
+    }
+  ]
+}

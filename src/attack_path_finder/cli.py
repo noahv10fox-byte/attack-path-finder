@@ -1,0 +1,352 @@
+"""Command line interface.
+
+Exit codes are part of the contract, so this can gate a pipeline:
+
+* ``0`` — analysis completed and nothing met the failure threshold
+* ``1`` — analysis completed but findings (or a regression) met the threshold
+* ``2`` — the feed, the profile, or the arguments were unusable
+
+No command writes outside the path you give it, and nothing reaches the network.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any, Optional, Sequence
+
+from .analysis import analyze
+from .diffing import diff_feeds
+from .errors import ApfError, FeedError, ProfileError
+from .feed import load_feed, validate_feed
+from .graph import MobilityGraph
+from .report import FORMATS, render_analysis, render_diff
+from .scoring import DEFAULT_PROFILE, RISK_LEVELS, ScoringProfile
+
+EXIT_OK = 0
+EXIT_FINDINGS = 1
+EXIT_USAGE = 2
+
+PROG = "apf"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=PROG,
+        description=(
+            "Attack Path Finder — if an attacker has X, what can they reach? "
+            "Posture modelling over authorized AD/asset/scan exports."
+        ),
+        epilog=(
+            "Exit codes: 0 clean, 1 threshold met, 2 unusable input. "
+            "Examples: 'apf run examples/posture.json', "
+            "'apf diff before.json after.json', 'apf validate feed.json --strict'."
+        ),
+    )
+    parser.add_argument("--version", action="version", version=_version_string())
+    sub = parser.add_subparsers(dest="command")
+
+    run = sub.add_parser("run", help="analyse one posture feed")
+    run.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    _add_analysis_args(run)
+    _add_output_args(run)
+    run.add_argument(
+        "--fail-on",
+        choices=("none",) + RISK_LEVELS,
+        default="none",
+        help="exit 1 when a finding at or above this level exists (default: none)",
+    )
+
+    diff = sub.add_parser("diff", help="compare two posture feeds")
+    diff.add_argument("before", help="earlier posture feed")
+    diff.add_argument("after", help="later posture feed")
+    _add_analysis_args(diff)
+    _add_output_args(diff)
+    diff.add_argument(
+        "--fail-on-regression",
+        action="store_true",
+        help="exit 1 when the comparison verdict is 'regressed'",
+    )
+
+    validate = sub.add_parser("validate", help="check a feed without analysing it")
+    validate.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    validate.add_argument("--strict", action="store_true", help="treat warnings as errors")
+    validate.add_argument("--format", choices=("text", "json"), default="text")
+
+    stats = sub.add_parser("stats", help="print inventory and graph counts")
+    stats.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    stats.add_argument("--format", choices=("text", "json"), default="text")
+    stats.add_argument("--profile", metavar="FILE", help="scoring profile JSON")
+
+    profile = sub.add_parser("profile", help="print or write a scoring profile")
+    profile.add_argument("--write", metavar="PATH", help="write the default profile here")
+    profile.add_argument("--format", choices=("json",), default="json")
+
+    return parser
+
+
+def _add_analysis_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--start",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="identity to trace paths from (repeatable; default: every non-readonly account)",
+    )
+    parser.add_argument(
+        "--target",
+        "--targets",
+        dest="targets",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="sensitive resource or privileged group (repeatable; default: feed's sensitive set)",
+    )
+    parser.add_argument("--profile", metavar="FILE", help="scoring profile JSON")
+    parser.add_argument(
+        "--strict", action="store_true", help="treat feed warnings as errors"
+    )
+    parser.add_argument("--max-depth", type=int, metavar="N", help="maximum path length")
+    parser.add_argument(
+        "--max-paths", type=int, metavar="N", help="maximum paths kept per start identity"
+    )
+    parser.add_argument(
+        "--max-expansions",
+        type=int,
+        metavar="N",
+        help="global node-expansion budget for path search",
+    )
+
+
+def _add_output_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--format",
+        "-f",
+        choices=FORMATS,
+        default=None,
+        help="output format (default: text, or inferred from --output)",
+    )
+    parser.add_argument("--output", "-o", metavar="PATH", help="write the report here")
+    parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
+
+
+def _version_string() -> str:
+    from . import __version__
+
+    return "{} {}".format(PROG, __version__)
+
+
+def _resolve_format(args: argparse.Namespace) -> str:
+    if getattr(args, "format", None):
+        return str(args.format)
+    output = getattr(args, "output", None)
+    if output:
+        suffix = Path(output).suffix.lower()
+        if suffix == ".json":
+            return "json"
+        if suffix in (".md", ".markdown"):
+            return "markdown"
+        if suffix == ".sarif":
+            return "sarif"
+    return "text"
+
+
+def _load_profile(args: argparse.Namespace) -> ScoringProfile:
+    profile = ScoringProfile.load(args.profile) if args.profile else ScoringProfile.default()
+    return profile.with_limits(
+        max_depth=getattr(args, "max_depth", None),
+        max_paths_per_start=getattr(args, "max_paths", None),
+        max_expansions=getattr(args, "max_expansions", None),
+    )
+
+
+def _write_output(text: str, path: Optional[str], quiet: bool) -> None:
+    if path:
+        target = Path(path)
+        if target.parent and not target.parent.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+        # newline="" keeps the report byte-identical across platforms.
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        if not quiet:
+            print("wrote {}".format(target), file=sys.stderr)
+        return
+    try:
+        sys.stdout.write(text)
+        if not text.endswith("\n"):
+            sys.stdout.write("\n")
+    except BrokenPipeError:  # pragma: no cover - depends on the consumer
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
+def _fail_threshold(level: str) -> Optional[int]:
+    if level == "none":
+        return None
+    return RISK_LEVELS.index(level)
+
+
+def _report(analysis: Any, args: argparse.Namespace) -> int:
+    text = render_analysis(analysis, _resolve_format(args))
+    _write_output(text, getattr(args, "output", None), bool(getattr(args, "quiet", False)))
+    threshold = _fail_threshold(getattr(args, "fail_on", "none"))
+    if threshold is None:
+        return EXIT_OK
+    worst = analysis.findings.worst()
+    if worst is not None and RISK_LEVELS.index(worst) >= threshold:
+        return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    profile = _load_profile(args)
+    validation = validate_feed(feed, strict=args.strict)
+    analysis = analyze(
+        feed,
+        profile,
+        starts=args.start,
+        targets=args.targets,
+        validation=validation,
+        strict=args.strict,
+    )
+    return _report(analysis, args)
+
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    before = load_feed(args.before)
+    after = load_feed(args.after)
+    profile = _load_profile(args)
+    validation = (
+        validate_feed(before, strict=args.strict),
+        validate_feed(after, strict=args.strict),
+    )
+    result = diff_feeds(
+        before,
+        after,
+        profile,
+        starts=args.start,
+        targets=args.targets,
+        strict=args.strict,
+        validation=validation,
+    )
+    text = render_diff(result, _resolve_format(args))
+    _write_output(text, getattr(args, "output", None), bool(getattr(args, "quiet", False)))
+    if args.fail_on_regression and result.summary["verdict"] == "regressed":
+        return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    result = validate_feed(feed, strict=args.strict)
+    if args.format == "json":
+        _write_output(json.dumps(result.to_dict(), indent=2, ensure_ascii=False), None, True)
+    else:
+        lines = ["feed    : {}".format(feed.source or "<memory>")]
+        counts = feed.counts()
+        lines.append(
+            "sections: accounts={accounts} hosts={hosts} groups={groups} shares={shares}".format(
+                **counts
+            )
+        )
+        lines.append(
+            "result  : {} error(s), {} warning(s)".format(
+                len(result.errors), len(result.warnings)
+            )
+        )
+        for issue in result.issues:
+            lines.append("  [{:<7}] {:<22} {}".format(issue.severity, issue.code, issue.message))
+        _write_output("\n".join(lines) + "\n", None, True)
+    return EXIT_OK if result.ok else EXIT_USAGE
+
+
+def _cmd_stats(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    validate_feed(feed).raise_for_errors()
+    profile = ScoringProfile.load(args.profile) if args.profile else ScoringProfile.default()
+    graph = MobilityGraph(feed, profile)
+    stats = graph.stats()
+    if args.format == "json":
+        payload = dict(stats, feed=feed.counts(), source=feed.source)
+        _write_output(json.dumps(payload, indent=2, ensure_ascii=False), None, True)
+        return EXIT_OK
+
+    lines = ["feed      : {}".format(feed.source or "<memory>")]
+    lines.append(
+        "inventory : accounts={accounts} hosts={hosts} groups={groups} "
+        "shares={shares}".format(**feed.counts())
+    )
+    lines.append("edges     : {}".format(stats["edges"]))
+    for name, count in stats["edges_by_type"].items():
+        lines.append("  {:<22} {}".format(name, count))
+    if stats["isolated_nodes"]:
+        lines.append("isolated  : {} node(s) with no relationship".format(
+            len(stats["isolated_nodes"])
+        ))
+        for node in stats["isolated_nodes"][:10]:
+            lines.append("  {}".format(node))
+    _write_output("\n".join(lines) + "\n", None, True)
+    return EXIT_OK
+
+
+def _cmd_profile(args: argparse.Namespace) -> int:
+    payload = json.dumps(DEFAULT_PROFILE, indent=2, ensure_ascii=False) + "\n"
+    if args.write:
+        _write_output(payload, args.write, False)
+    else:
+        _write_output(payload, None, True)
+    return EXIT_OK
+
+
+_COMMANDS = {
+    "run": _cmd_run,
+    "diff": _cmd_diff,
+    "validate": _cmd_validate,
+    "stats": _cmd_stats,
+    "profile": _cmd_profile,
+}
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        # Reports and help text carry non-ASCII labels; keep output decodable.
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except (ValueError, OSError):  # pragma: no cover - already-closed stream
+            pass
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not args.command:
+        parser.print_help()
+        return EXIT_USAGE
+
+    handler = _COMMANDS[args.command]
+    try:
+        return handler(args)
+    except FeedError as exc:
+        print("feed error: {}".format(exc), file=sys.stderr)
+        issues = getattr(exc, "issues", None)
+        if issues is not None:
+            for issue in getattr(issues, "errors", [])[:20]:
+                print("  [{:<7}] {:<22} {}".format(
+                    issue.severity, issue.code, issue.message
+                ), file=sys.stderr)
+        return EXIT_USAGE
+    except ProfileError as exc:
+        print("profile error: {}".format(exc), file=sys.stderr)
+        return EXIT_USAGE
+    except ApfError as exc:
+        print("error: {}".format(exc), file=sys.stderr)
+        return EXIT_USAGE
+    except KeyboardInterrupt:  # pragma: no cover - interactive only
+        print("interrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

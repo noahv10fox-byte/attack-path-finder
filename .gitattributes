@@ -1,0 +1,12 @@
+# Normalise line endings so reports and fixtures are byte-identical across
+# Windows, macOS and CI.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+
+# Generated reports are never committed, but keep diffs sane if one slips in.
+*.sarif text eol=lf
+*.md text eol=lf

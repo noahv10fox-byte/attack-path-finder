@@ -1,0 +1,87 @@
+name: Attack Path Finder
+description: Analyze posture exports and gate the workflow on reachable critical findings or a posture regression.
+author: attack-path-finder contributors
+
+inputs:
+  feed:
+    description: Path to a posture feed JSON file (relative to the repository root).
+    required: true
+  before:
+    description: Optional earlier feed. When set, the action also runs a before/after diff.
+    required: false
+    default: ""
+  targets:
+    description: Space-separated sensitive resource ids. Empty means use the feed's own sensitive set.
+    required: false
+    default: ""
+  fail-on:
+    description: Fail when a finding at or above this level exists (none, low, medium, high, critical).
+    required: false
+    default: "critical"
+  profile:
+    description: Optional scoring profile JSON.
+    required: false
+    default: ""
+  artifact-name:
+    description: Name of the uploaded report artifact.
+    required: false
+    default: "attack-path-report"
+
+outputs:
+  report:
+    description: Path to the generated Markdown report.
+    value: ${{ steps.analyze.outputs.report }}
+  sarif:
+    description: Path to the generated SARIF report.
+    value: ${{ steps.analyze.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install attack-path-finder
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check "${{ github.action_path }}"
+
+    - name: Analyze
+      id: analyze
+      shell: bash
+      env:
+        APF_FEED: ${{ inputs.feed }}
+        APF_BEFORE: ${{ inputs.before }}
+        APF_TARGETS: ${{ inputs.targets }}
+        APF_FAIL_ON: ${{ inputs.fail-on }}
+        APF_PROFILE: ${{ inputs.profile }}
+      run: |
+        set -euo pipefail
+        args=(--format markdown -o attack-path-report.md --fail-on "$APF_FAIL_ON")
+        if [ -n "$APF_PROFILE" ]; then args+=(--profile "$APF_PROFILE"); fi
+        for target in $APF_TARGETS; do args+=(--target "$target"); done
+
+        apf validate "$APF_FEED" --strict > validation.txt
+        apf run "$APF_FEED" --format sarif -o attack-path-report.sarif
+        if [ -n "$APF_BEFORE" ]; then
+          apf diff "$APF_BEFORE" "$APF_FEED" --format markdown -o attack-path-diff.md
+        fi
+        echo "report=attack-path-report.md" >> "$GITHUB_OUTPUT"
+        echo "sarif=attack-path-report.sarif" >> "$GITHUB_OUTPUT"
+
+        # The remediation-first report always gets written; the gate runs last so
+        # the artifacts above exist even when the job fails.
+        apf run "$APF_FEED" "${args[@]}"
+
+    - name: Upload analysis artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          attack-path-report.md
+          attack-path-report.sarif
+          attack-path-diff.md
+          validation.txt
+        if-no-files-found: ignore

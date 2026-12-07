@@ -1,0 +1,109 @@
+"""One analysis run: graph, findings, coverage and provenance."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Sequence
+
+from .feed import Feed, ValidationResult, validate_feed
+from .findings import build_findings, resolve_starts, resolve_targets
+from .graph import MobilityGraph, PathResult
+from .scoring import ScoringProfile
+
+
+@dataclass
+class Analysis:
+    """Everything one feed produces, ready to render or diff."""
+
+    feed: Feed
+    graph: MobilityGraph
+    findings: Any  # FindingSet
+    validation: ValidationResult
+    starts: List[str]
+    targets: List[str]
+    path_results: Dict[str, PathResult]
+    version: str = "1.0.0"
+
+    @property
+    def profile(self) -> ScoringProfile:
+        return self.graph.profile
+
+    def counts(self) -> Dict[str, Any]:
+        return self.findings.counts()
+
+    def exit_severity(self) -> Optional[str]:
+        return self.findings.worst()
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "tool": {"name": "attack-path-finder", "version": self.version},
+            "feed": {
+                "source": self.feed.source,
+                "metadata": dict(self.feed.metadata),
+                "counts": self.feed.counts(),
+            },
+            "scoring_profile": {
+                "name": self.profile.name,
+                "thresholds": dict(self.profile.thresholds),
+                "limits": dict(self.profile.limits),
+            },
+            "graph": self.graph.stats(),
+            "scope": {
+                "starts": self.starts,
+                "targets": sorted(self.targets),
+            },
+            "validation": self.validation.to_dict(),
+            "summary": {
+                "risk_levels": self.counts(),
+                "worst_risk": self.findings.worst(),
+                "score_total": self.findings.total_score(),
+                "paths_found": sum(len(r.paths) for r in self.path_results.values()),
+                "path_exploration_truncated": any(
+                    r.truncated for r in self.path_results.values()
+                ),
+            },
+            "findings": self.findings.to_dict(),
+        }
+
+
+def analyze(
+    feed: Feed,
+    profile: Optional[ScoringProfile] = None,
+    *,
+    starts: Optional[Sequence[str]] = None,
+    targets: Optional[Sequence[str]] = None,
+    validation: Optional[ValidationResult] = None,
+    strict: bool = False,
+    version: str = "1.0.0",
+) -> Analysis:
+    """Run the full analysis over one feed.
+
+    Validation is not repeated when the caller already has a result, which keeps
+    ``diff`` and ``run`` consistent on what they consider a usable feed.
+    """
+    profile = profile or ScoringProfile.default()
+    result = validation if validation is not None else validate_feed(feed, strict=strict)
+    result.raise_for_errors()
+
+    graph = MobilityGraph(feed, profile)
+    resolved_targets = resolve_targets(graph, targets)
+    resolved_starts = resolve_starts(graph, starts)
+    path_results = graph.all_paths(resolved_starts, resolved_targets)
+    findings = build_findings(
+        graph,
+        profile,
+        resolved_starts,
+        sorted(resolved_targets),
+        path_results=path_results,
+    )
+
+    return Analysis(
+        feed=feed,
+        graph=graph,
+        findings=findings,
+        validation=result,
+        starts=resolved_starts,
+        targets=sorted(resolved_targets),
+        path_results=path_results,
+        version=version,
+    )

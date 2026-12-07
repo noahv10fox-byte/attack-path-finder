@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "example-hardened-baseline",
+  "description": "Illustrative profile: weights MFA and delegation higher than the default, and fails earlier. Only the keys listed here override the defaults.",
+  "weights": {
+    "account": {
+      "no_mfa": 3.0,
+      "delegation": 2.0,
+      "tier0": 3.0
+    },
+    "host": {
+      "stored_creds_files": 3.0,
+      "exposed_rdp": 3.0
+    }
+  },
+  "edge_weights": {
+    "local_admin_on": 4.0,
+    "admin_access_share": 2.5
+  },
+  "thresholds": {
+    "account_finding": 4,
+    "host_finding": 2,
+    "medium": 3,
+    "high": 6,
+    "critical": 8
+  },
+  "limits": {
+    "max_depth": 8,
+    "max_paths_per_start": 250,
+    "max_expansions": 200000,
+    "choke_points": 10
+  }
+}

@@ -1,0 +1,687 @@
+"""Renderers.
+
+The same analysis can be consumed four ways, and all of them are deterministic:
+aligned text for a terminal, Markdown for a review ticket, JSON for automation,
+and SARIF for GitHub code scanning. No timestamps are embedded, so two runs over
+the same feed produce byte-identical output — which is what makes a committed
+report meaningful in a pull request.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
+
+from .analysis import Analysis
+from .diffing import DiffResult
+from .models import Finding
+from .scoring import RISK_LEVELS
+
+FORMATS = ("text", "json", "markdown", "sarif")
+
+_RISK_LABEL = {
+    "critical": "CRITICAL",
+    "high": "HIGH",
+    "medium": "MEDIUM",
+    "low": "LOW",
+}
+
+_SEVERITY_TO_SARIF = {
+    "critical": "error",
+    "high": "error",
+    "medium": "warning",
+    "low": "note",
+}
+
+
+def render_analysis(analysis: Analysis, fmt: str = "text") -> str:
+    if fmt == "json":
+        return _as_json(analysis.to_dict())
+    if fmt == "markdown":
+        return _analysis_markdown(analysis)
+    if fmt == "sarif":
+        return _as_json(_analysis_sarif(analysis))
+    return _analysis_text(analysis)
+
+
+def render_diff(diff: DiffResult, fmt: str = "text") -> str:
+    if fmt == "json":
+        return _as_json(diff.to_dict())
+    if fmt == "markdown":
+        return _diff_markdown(diff)
+    if fmt == "sarif":
+        return _as_json(_diff_sarif(diff))
+    return _diff_text(diff)
+
+
+def _as_json(data: Mapping[str, Any]) -> str:
+    return json.dumps(data, indent=2, ensure_ascii=False, sort_keys=False)
+
+
+def _table(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
+    rows = [[str(cell) for cell in row] for row in rows]
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(cell))
+    lines = [
+        "  ".join(header.ljust(widths[i]) for i, header in enumerate(headers)),
+        "  ".join("-" * widths[i] for i in range(len(headers))),
+    ]
+    for row in rows:
+        lines.append("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)))
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Text
+# ---------------------------------------------------------------------------
+
+
+def _analysis_text(analysis: Analysis) -> str:
+    lines: List[str] = []
+    counts = analysis.findings.counts()
+    worst = analysis.findings.worst() or "none"
+    scope = analysis.feed.counts()
+
+    lines.append("=" * 78)
+    lines.append("ATTACK PATH FINDER — posture reachability report")
+    lines.append("=" * 78)
+    lines.append("feed            : {}".format(analysis.feed.source or "<memory>"))
+    lines.append(
+        "inventory       : {accounts} accounts, {hosts} hosts, {groups} groups, "
+        "{shares} shares".format(**scope)
+    )
+    stats = analysis.graph.stats()
+    lines.append("graph           : {} edges".format(stats["edges"]))
+    lines.append(
+        "                  {}".format(
+            "  ".join(
+                "{}={}".format(name, count)
+                for name, count in stats["edges_by_type"].items()
+                if count
+            )
+            or "no relationships"
+        )
+    )
+    lines.append("scoring profile : {}".format(analysis.profile.name))
+    lines.append(
+        "starts / targets: {} identities -> {} resources".format(
+            len(analysis.starts), len(analysis.targets)
+        )
+    )
+    lines.append(
+        "risk            : {} (critical {critical}, high {high}, medium {medium}, "
+        "low {low})".format(worst.upper(), **counts)
+    )
+    if analysis.validation.warnings:
+        lines.append(
+            "feed warnings   : {} (run 'apf validate' for detail)".format(
+                len(analysis.validation.warnings)
+            )
+        )
+    if analysis.path_results and any(
+        result.truncated for result in analysis.path_results.values()
+    ):
+        lines.append(
+            "NOTE            : path exploration hit a limit; raise --max-paths "
+            "or --max-expansions for full coverage"
+        )
+    lines.append("")
+
+    def section(title: str, findings: Sequence[Finding], limit: int = 12) -> None:
+        if not findings:
+            return
+        lines.append(title)
+        lines.append("-" * len(title))
+        rows = [
+            (
+                _RISK_LABEL[f.risk_level],
+                str(round(f.score, 1)),
+                f.subject,
+                f.summary,
+            )
+            for f in findings[:limit]
+        ]
+        lines.append(_table(("RISK", "SCORE", "SUBJECT", "WHY"), rows))
+        if len(findings) > limit:
+            lines.append("... {} more".format(len(findings) - limit))
+        lines.append("")
+
+    section("Excessive privilege", analysis.findings.get("excessive_privilege"))
+    section("Credential reuse", analysis.findings.get("credential_reuse"))
+    section("Host posture", analysis.findings.get("host_posture"))
+    section("Tier boundary violations", analysis.findings.get("tier_violations"))
+    section(
+        "Sensitive resource reachability",
+        analysis.findings.get("sensitive_resource_reachability"),
+    )
+    section("Blast radius", analysis.findings.get("blast_radius"))
+    section("Attack paths", analysis.findings.get("attack_paths"))
+    section("Choke points (fix these first)", analysis.findings.get("choke_points"))
+
+    choke = analysis.findings.get("choke_points")
+    if choke:
+        actions: List[str] = []
+        for finding in choke:
+            action = finding.controls[0].action if finding.controls else finding.summary
+            if action not in actions:
+                actions.append(action)
+        lines.append("Recommended order of work")
+        lines.append("-" * 24)
+        for index, action in enumerate(actions[:5], start=1):
+            lines.append("{}. {}".format(index, action))
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Markdown
+# ---------------------------------------------------------------------------
+
+
+def _analysis_markdown(analysis: Analysis) -> str:
+    counts = analysis.findings.counts()
+    worst = (analysis.findings.worst() or "none").upper()
+    stats = analysis.graph.stats()
+
+    out: List[str] = []
+    out.append("# Attack Path Finder report")
+    out.append("")
+    out.append("| | |")
+    out.append("| --- | --- |")
+    out.append("| Feed | `{}` |".format(analysis.feed.source or "<memory>"))
+    out.append("| Scoring profile | `{}` |".format(analysis.profile.name))
+    out.append(
+        "| Inventory | {accounts} accounts · {hosts} hosts · {groups} groups · "
+        "{shares} shares |".format(**analysis.feed.counts())
+    )
+    out.append(
+        "| Graph | {edges} edges |".format(edges=stats["edges"])
+    )
+    out.append(
+        "| Scope | {starts} start identities → {targets} targets |".format(
+            starts=len(analysis.starts), targets=len(analysis.targets)
+        )
+    )
+    out.append("| Worst risk | **{}** |".format(worst))
+    out.append("")
+
+    out.append("## Summary")
+    out.append("")
+    out.append("| Risk | Findings |")
+    out.append("| --- | ---: |")
+    for level in reversed(RISK_LEVELS):
+        out.append("| {} | {} |".format(level.capitalize(), counts[level]))
+    out.append("| **Total** | **{}** |".format(counts["total"]))
+    out.append("")
+
+    if analysis.validation.warnings:
+        out.append(
+            "> {} feed warning(s). Dangling ids are listed by `apf validate`.".format(
+                len(analysis.validation.warnings)
+            )
+        )
+        out.append("")
+
+    top = [f for f in analysis.findings.sorted() if f.risk_level in ("critical", "high")][:15]
+    if top:
+        out.append("## Top risks")
+        out.append("")
+        out.append("| Risk | Score | Subject | Finding |")
+        out.append("| --- | ---: | --- | --- |")
+        for finding in top:
+            out.append(
+                "| {} | {:.1f} | `{}` | {} |".format(
+                    _RISK_LABEL[finding.risk_level],
+                    finding.score,
+                    finding.subject,
+                    finding.summary.replace("|", "\\|"),
+                )
+            )
+        out.append("")
+
+    sections: Sequence[Tuple[str, str]] = (
+        ("excessive_privilege", "Excessive privilege"),
+        ("credential_reuse", "Credential reuse"),
+        ("host_posture", "Host posture"),
+        ("tier_violations", "Tier boundary violations"),
+        ("sensitive_resource_reachability", "Sensitive resource reachability"),
+        ("blast_radius", "Blast radius"),
+        ("attack_paths", "Attack paths"),
+        ("choke_points", "Choke points"),
+    )
+    for category, title in sections:
+        findings = analysis.findings.get(category)
+        if not findings:
+            continue
+        out.append("## {}".format(title))
+        out.append("")
+        if category == "attack_paths":
+            for finding in findings[:10]:
+                out.append("### {}".format(finding.subject))
+                out.append("")
+                for path in (finding.evidence.get("sample_paths") or [])[:5]:
+                    rendered = " → ".join(
+                        analysis.graph.label(node) for node in path["path"]
+                    )
+                    out.append("- `risk {:.1f}` · {} hops · {}".format(
+                        path["risk"], path["length"], rendered
+                    ))
+                out.append("")
+            continue
+        if category == "choke_points":
+            out.append("| Paths closed | Coverage | Edge | Action |")
+            out.append("| ---: | ---: | --- | --- |")
+            for finding in findings:
+                edge = finding.evidence["edge"]
+                out.append(
+                    "| {} | {:.0%} | `{}` {} → {} | {} |".format(
+                        finding.evidence["paths_closed"],
+                        finding.evidence["path_coverage"],
+                        edge["type"],
+                        edge["src"],
+                        edge["dst"],
+                        finding.controls[0].action if finding.controls else "",
+                    )
+                )
+            out.append("")
+            continue
+        out.append("| Risk | Score | Subject | Controls |")
+        out.append("| --- | ---: | --- | --- |")
+        for finding in findings[:20]:
+            controls = ", ".join(control.id for control in finding.controls) or "—"
+            out.append(
+                "| {} | {:.1f} | `{}` | {} |".format(
+                    _RISK_LABEL[finding.risk_level], finding.score, finding.subject, controls
+                )
+            )
+        out.append("")
+
+    return "\n".join(out).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# SARIF
+# ---------------------------------------------------------------------------
+
+
+def _sarif_rules(findings: Sequence[Finding]) -> List[Dict[str, Any]]:
+    rules: List[Dict[str, Any]] = []
+    for finding in findings:
+        rules.append(
+            {
+                "id": finding.id,
+                "name": finding.id.replace("-", "_"),
+                "shortDescription": {"text": finding.summary[:200]},
+                "fullDescription": {"text": finding.summary},
+                "help": {
+                    "text": "; ".join(control.action for control in finding.controls)
+                    or "Review the relationship and remove it if it is not required.",
+                    "markdown": "\n".join(
+                        "- **{}** ({}) {}".format(control.id, control.effort, control.action)
+                        for control in finding.controls
+                    )
+                    or "Review the relationship.",
+                },
+                "defaultConfiguration": {
+                    "level": _SEVERITY_TO_SARIF[finding.risk_level]
+                },
+                "properties": {
+                    "tags": ["security", "attack-path", finding.category],
+                    "security-severity": "{:.1f}".format(finding.score),
+                    "precision": "medium",
+                },
+            }
+        )
+    return rules
+
+
+def _sarif_results(analysis: Analysis) -> List[Dict[str, Any]]:
+    results: List[Dict[str, Any]] = []
+    for finding in analysis.findings.sorted():
+        result: Dict[str, Any] = {
+            "ruleId": finding.id,
+            "level": _SEVERITY_TO_SARIF[finding.risk_level],
+            "message": {"text": finding.summary},
+            "partialFingerprints": {"apfFindingId": finding.id},
+            "properties": {
+                "category": finding.category,
+                "target": finding.target,
+                "score": round(finding.score, 2),
+                "riskLevel": finding.risk_level,
+                "controls": [control.id for control in finding.controls],
+            },
+        }
+        locations = _sarif_locations(analysis, finding)
+        if locations:
+            result["locations"] = locations
+        results.append(result)
+    return results
+
+
+def _sarif_locations(analysis: Analysis, finding: Finding) -> List[Dict[str, Any]]:
+    payload = (
+        analysis.graph.accounts.get(finding.target)
+        or analysis.graph.hosts.get(finding.target)
+        or analysis.graph.shares.get(finding.target)
+        or analysis.graph.groups.get(finding.target)
+    )
+    if not payload:
+        return []
+    name = payload.get("name") or payload.get("path") or finding.target
+    return [
+        {
+            "logicalLocations": [
+                {"fullyQualifiedName": str(name), "kind": "resource"}
+            ]
+        }
+    ]
+
+
+def _sarif_document(analysis: Analysis, results: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    findings = list(analysis.findings.sorted())
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "attack-path-finder",
+                        "informationUri": "https://github.com/noahv10fox-byte/attack-path-finder",
+                        "version": analysis.version,
+                        "rules": _sarif_rules(findings),
+                    }
+                },
+                "automationDetails": {"id": "attack-path-finder/{}".format(analysis.profile.name)},
+                "results": list(results),
+                "properties": {
+                    "feed": analysis.feed.source,
+                    "worstRisk": analysis.findings.worst(),
+                },
+            }
+        ],
+    }
+
+
+def _analysis_sarif(analysis: Analysis) -> Dict[str, Any]:
+    return _sarif_document(analysis, _sarif_results(analysis))
+
+
+def _diff_sarif(diff: DiffResult) -> Dict[str, Any]:
+    """Only regressions are reported, so a PR annotation means 'this got worse'."""
+    after = diff.after
+    new_findings = []
+    for category in after.findings.categories():
+        for entry in diff.findings.get(category, {}).get("added", []):
+            finding = next(
+                (f for f in after.findings.get(category) if f.id == entry["id"]), None
+            )
+            if finding is not None:
+                new_findings.append(finding)
+    findings = list(new_findings)
+    document = _sarif_document(after, _sarif_results_for(after, findings))
+    document["runs"][0]["properties"]["verdict"] = diff.summary.get("verdict")
+    return document
+
+
+def _sarif_results_for(analysis: Analysis, findings: Sequence[Finding]) -> List[Dict[str, Any]]:
+    results: List[Dict[str, Any]] = []
+    for finding in findings:
+        result: Dict[str, Any] = {
+            "ruleId": finding.id,
+            "level": _SEVERITY_TO_SARIF[finding.risk_level],
+            "message": {"text": finding.summary},
+            "partialFingerprints": {"apfFindingId": finding.id},
+            "properties": {
+                "category": finding.category,
+                "target": finding.target,
+                "score": round(finding.score, 2),
+                "regression": True,
+            },
+        }
+        locations = _sarif_locations(analysis, finding)
+        if locations:
+            result["locations"] = locations
+        results.append(result)
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Diff rendering
+# ---------------------------------------------------------------------------
+
+
+def _diff_text(diff: DiffResult) -> str:
+    summary = diff.summary
+    lines: List[str] = []
+    lines.append("=" * 78)
+    lines.append("ATTACK PATH FINDER — posture change report")
+    lines.append("=" * 78)
+    lines.append("before : {}".format(diff.before.feed.source or "<memory>"))
+    lines.append("after  : {}".format(diff.after.feed.source or "<memory>"))
+    lines.append(
+        "verdict: {} (risk index {} -> {}, delta {:+d})".format(
+            summary["verdict"].upper(),
+            summary["risk_index_before"],
+            summary["risk_index_after"],
+            summary["risk_index_delta"],
+        )
+    )
+    lines.append(
+        "edges  : +{} / -{} / ~{}   findings: +{} / -{}   paths: +{} / -{}".format(
+            summary["edges_added"],
+            summary["edges_removed"],
+            summary["edges_changed"],
+            summary["findings_added"],
+            summary["findings_removed"],
+            summary["paths_opened"],
+            summary["paths_closed"],
+        )
+    )
+    lines.append("")
+
+    if diff.scores:
+        lines.append("Score changes")
+        lines.append("-------------")
+        rows = [
+            (
+                "{:+.1f}".format(change["delta"]) if change["delta"] is not None else "n/a",
+                "{} -> {}".format(change["before"], change["after"]),
+                change["node"],
+                change["reason"],
+            )
+            for change in diff.scores[:15]
+        ]
+        lines.append(_table(("DELTA", "SCORE", "NODE", "WHY"), rows))
+        if len(diff.scores) > 15:
+            lines.append("... {} more".format(len(diff.scores) - 15))
+        lines.append("")
+
+    for title, key in (
+        ("Edges added", "added"),
+        ("Edges removed", "removed"),
+    ):
+        items = diff.edges.get(key) or []
+        if not items:
+            continue
+        lines.append(title)
+        lines.append("-" * len(title))
+        for edge in items[:10]:
+            lines.append(
+                "  {:<22} {} -> {}{}".format(
+                    edge["type"],
+                    edge["src"],
+                    edge["dst"],
+                    "  ({})".format(edge["via"]) if edge.get("via") else "",
+                )
+            )
+        if len(items) > 10:
+            lines.append("  ... {} more".format(len(items) - 10))
+        lines.append("")
+
+    new_findings = [
+        finding
+        for category in diff.findings
+        for finding in diff.findings[category]["added"]
+    ]
+    if new_findings:
+        lines.append("New findings")
+        lines.append("------------")
+        rows = [
+            (
+                _RISK_LABEL.get(finding["risk_level"], finding["risk_level"].upper()),
+                str(finding["score"]),
+                finding["subject"],
+                finding["summary"],
+            )
+            for finding in new_findings[:15]
+        ]
+        lines.append(_table(("RISK", "SCORE", "SUBJECT", "WHY"), rows))
+        if len(new_findings) > 15:
+            lines.append("... {} more".format(len(new_findings) - 15))
+        lines.append("")
+
+    closed = [
+        finding
+        for category in diff.findings
+        for finding in diff.findings[category]["removed"]
+    ]
+    if closed:
+        lines.append("Resolved findings")
+        lines.append("-----------------")
+        for finding in closed[:15]:
+            lines.append("  {}  {}".format(finding["id"], finding["summary"]))
+        if len(closed) > 15:
+            lines.append("  ... {} more".format(len(closed) - 15))
+        lines.append("")
+
+    if diff.paths["by_start"]:
+        lines.append("Path changes")
+        lines.append("------------")
+        for start, entry in list(diff.paths["by_start"].items())[:15]:
+            lines.append(
+                "  {}: {} closed, {} opened, {} still present".format(
+                    entry["subject"],
+                    entry["closed_count"],
+                    entry["opened_count"],
+                    entry["persisted_count"],
+                )
+            )
+            for path in entry["closed"][:3]:
+                lines.append("    closed: {}".format(" -> ".join(path["path"])))
+            for path in entry["opened"][:3]:
+                lines.append("    opened: {}".format(" -> ".join(path["path"])))
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _diff_markdown(diff: DiffResult) -> str:
+    summary = diff.summary
+    verdict = summary["verdict"]
+    emoji = {"improved": "✅", "regressed": "⚠️", "mixed": "➖", "unchanged": "➖"}.get(
+        verdict, "➖"
+    )
+    out: List[str] = []
+    out.append("# Posture change report")
+    out.append("")
+    out.append("## {} {}".format(emoji, verdict.capitalize()))
+    out.append("")
+    out.append("| | before | after |")
+    out.append("| --- | ---: | ---: |")
+    out.append(
+        "| Risk index | {} | {} |".format(
+            summary["risk_index_before"], summary["risk_index_after"]
+        )
+    )
+    out.append(
+        "| Worst risk | {} | {} |".format(
+            summary["worst_risk_before"], summary["worst_risk_after"]
+        )
+    )
+    out.append("| Findings added | — | {} |".format(summary["findings_added"]))
+    out.append("| Findings resolved | — | {} |".format(summary["findings_removed"]))
+    out.append("")
+    out.append(
+        "Edges: **+{}** / **-{}** / ~{}  ·  Findings: **+{}** / **-{}**  ·  "
+        "Paths: **+{}** / **-{}**".format(
+            summary["edges_added"],
+            summary["edges_removed"],
+            summary["edges_changed"],
+            summary["findings_added"],
+            summary["findings_removed"],
+            summary["paths_opened"],
+            summary["paths_closed"],
+        )
+    )
+    out.append("")
+
+    if diff.scores:
+        out.append("## Score changes")
+        out.append("")
+        out.append("| Delta | Before → after | Node | Why |")
+        out.append("| ---: | --- | --- | --- |")
+        for change in diff.scores[:25]:
+            out.append(
+                "| {:+.1f} | {} → {} | `{}` | {} |".format(
+                    float(change["delta"] or 0),
+                    change["before"],
+                    change["after"],
+                    change["node"],
+                    change["reason"].replace("|", "\\|"),
+                )
+            )
+        out.append("")
+
+    if diff.edges.get("added"):
+        out.append("## Edges added")
+        out.append("")
+        for edge in diff.edges["added"][:25]:
+            out.append(
+                "- `{}` {} → {}".format(edge["type"], edge["src"], edge["dst"])
+            )
+        out.append("")
+    if diff.edges.get("removed"):
+        out.append("## Edges removed")
+        out.append("")
+        for edge in diff.edges["removed"][:25]:
+            out.append(
+                "- `{}` {} → {}".format(edge["type"], edge["src"], edge["dst"])
+            )
+        out.append("")
+
+    new_findings = [
+        finding for category in diff.findings for finding in diff.findings[category]["added"]
+    ]
+    if new_findings:
+        out.append("## New findings")
+        out.append("")
+        out.append("| Risk | Score | Subject | Finding |")
+        out.append("| --- | ---: | --- | --- |")
+        for finding in new_findings[:25]:
+            out.append(
+                "| {} | {} | `{}` | {} |".format(
+                    _RISK_LABEL.get(finding["risk_level"], finding["risk_level"]),
+                    finding["score"],
+                    finding["subject"],
+                    finding["summary"].replace("|", "\\|"),
+                )
+            )
+        out.append("")
+
+    resolved = [
+        finding
+        for category in diff.findings
+        for finding in diff.findings[category]["removed"]
+    ]
+    if resolved:
+        out.append("## Resolved findings")
+        out.append("")
+        for finding in resolved[:25]:
+            out.append("- `{}` {}".format(finding["id"], finding["summary"]))
+        out.append("")
+
+    return "\n".join(out).rstrip() + "\n"
