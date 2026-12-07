@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from ._version import __version__
 from .analysis import Analysis, analyze
 from .feed import Feed, ValidationResult
 from .models import CATEGORIES
@@ -269,7 +270,7 @@ def diff_feeds(
     assumed_breach: Optional[Sequence[str]] = None,
     strict: bool = False,
     validation: Optional[Tuple[ValidationResult, ValidationResult]] = None,
-    version: str = "1.0.0",
+    version: str = __version__,
 ) -> DiffResult:
     """Analyse two feeds and compare them layer by layer."""
     before_validation = validation[0] if validation else None

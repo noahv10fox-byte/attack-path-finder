@@ -89,7 +89,7 @@ def _own_groups(graph: MobilityGraph, account_id: str) -> Set[str]:
     while frontier:
         current = frontier.pop()
         for edge in graph.outgoing(current):
-            if edge.type != "member_of" or edge.dst in seen:
+            if edge.type not in ("member_of", "nested_group") or edge.dst in seen:
                 continue
             seen.add(edge.dst)
             frontier.append(edge.dst)

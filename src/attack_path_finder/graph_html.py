@@ -143,15 +143,15 @@ def render_interactive(
             }
         )
 
-    nodes_json = json.dumps(node_list, ensure_ascii=False)
-    edges_json = json.dumps(edge_list, ensure_ascii=False)
+    nodes_json = json.dumps(node_list, ensure_ascii=False).replace("</", r"<\/")
+    edges_json = json.dumps(edge_list, ensure_ascii=False).replace("</", r"<\/")
 
     body = _PAGE
     body = body.replace("__TITLE__", html.escape(title, quote=True))
     body = body.replace("__NODES_JSON__", nodes_json)
     body = body.replace("__EDGES_JSON__", edges_json)
-    body = body.replace("__FILL_JSON__", json.dumps(_FILL))
-    body = body.replace("__STROKE_JSON__", json.dumps(_STROKE))
+    body = body.replace("__FILL_JSON__", json.dumps(_FILL).replace("</", r"<\/"))
+    body = body.replace("__STROKE_JSON__", json.dumps(_STROKE).replace("</", r"<\/"))
     return body
 
 
