@@ -103,6 +103,9 @@ apf simulate examples/posture.json --mfa u-admin --save-patched /tmp/next.json
 # 11. One identity, end to end
 apf explain examples/posture.json u-admin
 
+# 11b. Or every high/critical identity at once
+apf explain examples/posture.json --all --format json
+
 # 12. Materialise the plan and prove it closes what it promised
 apf plan examples/posture.json --apply /tmp/next.json
 
