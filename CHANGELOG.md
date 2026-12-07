@@ -2,6 +2,24 @@
 
 All notable changes are recorded here.
 
+## [1.5.1] — 2026-12-07
+
+### Added
+
+* 16 tests covering the 1.5.0 features (interactive graph HTML export, crown jewels,
+  assumed-breach scenario modeling) in `tests/test_features_15.py`.
+
+### Changed
+
+* Assumed-breach scope in analysis output now records the user-supplied identifiers
+  (resolved identities are kept in `starts`).
+* README documents interactive graph, crown jewels and assumed-breach scenarios and
+  the four graph export formats.
+
+### Fixed
+
+* Lint/import ordering in the new feature tests.
+
 ## [1.5.0] — 2026-12-07
 
 ### Added
