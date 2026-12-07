@@ -58,3 +58,19 @@ def test_convert_drops_acl_edges(tmp_path):
     report = json.loads(rep.read_text(encoding="utf-8"))
     assert len(report["dropped"]) == 1
     assert "genericall" in report["dropped"][0].lower()
+
+
+def test_convert_csv(tmp_path):
+    csv_text = (
+        "kind,id,name,tier,mfa,is_admin\n"
+        "account,u-admin,Admin,0,false,true\n"
+        "host,h-dc01,DC01,0,false,false\n"
+    )
+    inp = tmp_path / "inv.csv"
+    inp.write_text(csv_text, encoding="utf-8")
+    out = tmp_path / "feed.json"
+    code = main(["convert", "csv", str(inp), "-o", str(out)])
+    assert code == 0
+    feed = json.loads(out.read_text(encoding="utf-8"))
+    assert len(feed["accounts"]) == 1
+    assert len(feed["hosts"]) == 1

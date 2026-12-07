@@ -31,6 +31,7 @@ from __future__ import annotations
 from ._version import __version__
 from .analysis import analyze
 from .convert import ConversionReport, convert
+from .convert_csv import from_csv
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
 from .explain import controls_for, explain
@@ -78,6 +79,7 @@ __all__ = [
     "convert",
     "diff_feeds",
     "explain",
+    "from_csv",
     "load_feed",
     "load_waivers",
     "parse_waivers",

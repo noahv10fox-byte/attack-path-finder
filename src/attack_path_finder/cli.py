@@ -816,11 +816,14 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         raw = _sys.stdin.read()
     else:
         raw = Path(args.input).read_text(encoding="utf-8")
-    try:
-        payload = _json.loads(raw)
-    except _json.JSONDecodeError as exc:
-        print("error: invalid JSON: {}".format(exc), file=_sys.stderr)
-        return EXIT_USAGE
+    if args.source == "csv":
+        payload = raw
+    else:
+        try:
+            payload = _json.loads(raw)
+        except _json.JSONDecodeError as exc:
+            print("error: invalid JSON: {}".format(exc), file=_sys.stderr)
+            return EXIT_USAGE
     try:
         feed, report = convert(args.source, payload)
     except (ValueError, TypeError) as exc:

@@ -183,10 +183,15 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
     return feed, report
 
 
-SUPPORTED_SOURCES = ("bloodhound",)
+SUPPORTED_SOURCES = ("bloodhound", "csv")
 
 
 def convert(source: str, payload: Any) -> Tuple[Feed, ConversionReport]:
     if source == "bloodhound":
         return from_bloodhound(payload)
+    if source == "csv":
+        from .convert_csv import from_csv
+
+        text = payload if isinstance(payload, str) else str(payload)
+        return from_csv(text)
     raise ValueError("unsupported conversion source: {!r}".format(source))

@@ -5,6 +5,20 @@ relationships an export does not assert. The bridge to a real environment is a
 converter that maps an export's vocabulary onto the five edge types this tool
 understands, and reports honestly what it could not map.
 
+## CSV
+
+```bash
+apf convert csv inventory.csv -o posture.json
+apf validate posture.json --strict
+```
+
+The CSV must have a header row. A `kind` column (`account`, `host`, `group`,
+`share` — aliases accepted) selects the section; common column names are
+recognised automatically (see `COLUMN_ALIASES` in `convert_csv.py`). A single
+file can mix kinds, so a CMDB export with one row per asset works directly.
+Lists (members, allowed accounts, reachable accounts, reachable_via) can be
+comma- or semicolon-separated in one cell.
+
 ## BloodHound
 
 ```bash
