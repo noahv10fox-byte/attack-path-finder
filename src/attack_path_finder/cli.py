@@ -936,15 +936,26 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     import sys as _sys
 
     if args.input == "-":
-        raw = _sys.stdin.read()
+        try:
+            raw = _sys.stdin.read()
+        except (OSError, UnicodeError) as exc:
+            print("error: {}".format(exc), file=_sys.stderr)
+            return EXIT_USAGE
     else:
-        raw = Path(args.input).read_text(encoding="utf-8-sig")
+        try:
+            raw = Path(args.input).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as exc:
+            print("error: {}".format(exc), file=_sys.stderr)
+            return EXIT_USAGE
     if args.source == "csv":
         payload = raw
     else:
         try:
             payload = _json.loads(raw)
         except _json.JSONDecodeError as exc:
+            print("error: invalid JSON: {}".format(exc), file=_sys.stderr)
+            return EXIT_USAGE
+        except (RecursionError, ValueError) as exc:
             print("error: invalid JSON: {}".format(exc), file=_sys.stderr)
             return EXIT_USAGE
     try:
@@ -1031,6 +1042,15 @@ def _cmd_merge(args: argparse.Namespace) -> int:
         metadata={**left.metadata, **right.metadata},
         source="{} + {}".format(left.source or "left", right.source or "right"),
     )
+    result = validate_feed(merged)
+    if not result.ok:
+        print("error: merged feed is invalid", file=sys.stderr)
+        for issue in result.errors[:20]:
+            print(
+                "  [{:<7}] {:<22} {}".format(issue.severity, issue.code, issue.message),
+                file=sys.stderr,
+            )
+        return EXIT_USAGE
     text = json.dumps(merged.to_dict(), indent=2, sort_keys=True) + "\n"
     if args.output:
         target = Path(args.output)

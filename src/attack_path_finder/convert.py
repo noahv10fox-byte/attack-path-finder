@@ -67,6 +67,57 @@ def _node_kind(raw: Any) -> str:
     return "account"
 
 
+def _coerce_nodes(value: Any) -> List[Any]:
+    """Normalise a ``nodes`` value into a list of node objects.
+
+    BloodHound exports may express ``nodes`` either as a list of objects or as
+    an object/map keyed by the node identifier. Accept both forms and use the
+    map key as a fallback source of identity when the value lacks an id.
+    """
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return list(value)
+    if isinstance(value, dict):
+        result: List[Any] = []
+        for key, val in value.items():
+            if isinstance(val, dict):
+                node = dict(val)
+                if _node_id(node) is None and isinstance(key, str) and key.strip():
+                    # Fall back to the map key as the node identity.
+                    node.setdefault("id", key.strip())
+                    # BloodHound-style exports key identity off ObjectIdentifier.
+                    node.setdefault("ObjectIdentifier", key.strip())
+                result.append(node)
+            elif val is None:
+                if isinstance(key, str) and key.strip():
+                    result.append({"ObjectIdentifier": key.strip()})
+            else:
+                result.append(val)
+        return result
+    return []
+
+
+def _coerce_edges(value: Any) -> List[Any]:
+    """Normalise an ``edges``/``links`` value into a list."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return list(value)
+    if isinstance(value, dict):
+        result: List[Any] = []
+        for key, val in value.items():
+            if isinstance(val, dict):
+                edge = dict(val)
+                if key and "id" not in edge:
+                    edge.setdefault("id", key)
+                result.append(edge)
+            elif val is not None:
+                result.append(val)
+        return result
+    return []
+
+
 def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
     report = ConversionReport(source="bloodhound")
 
@@ -75,17 +126,17 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
     if isinstance(payload, list):
         for item in payload:
             if isinstance(item, dict):
-                nodes.extend(item.get("nodes") or [])
-                edges.extend(item.get("edges") or item.get("links") or [])
+                nodes.extend(_coerce_nodes(item.get("nodes")))
+                edges.extend(_coerce_edges(item.get("edges") or item.get("links")))
     elif isinstance(payload, dict):
         if "nodes" in payload or "edges" in payload or "links" in payload:
-            nodes = list(payload.get("nodes") or [])
-            edges = list(payload.get("edges") or payload.get("links") or [])
+            nodes = _coerce_nodes(payload.get("nodes"))
+            edges = _coerce_edges(payload.get("edges") or payload.get("links"))
         elif "data" in payload and isinstance(payload["data"], list):
             for item in payload["data"]:
                 if isinstance(item, dict):
-                    nodes.extend(item.get("nodes") or [])
-                    edges.extend(item.get("edges") or item.get("links") or [])
+                    nodes.extend(_coerce_nodes(item.get("nodes")))
+                    edges.extend(_coerce_edges(item.get("edges") or item.get("links")))
     if not nodes and not edges:
         raise ValueError("bloodhound export has no nodes or edges")
 
