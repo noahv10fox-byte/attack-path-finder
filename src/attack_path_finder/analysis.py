@@ -124,7 +124,7 @@ def analyze(
         starts=resolved_starts,
         targets=sorted(resolved_targets),
         crown_jewels=sorted(resolved_crown),
-        assumed_breach=list(breach_starts or (assumed_breach or [])),
+        assumed_breach=list(assumed_breach or []),
         path_results=path_results,
         version=version,
     )

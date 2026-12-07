@@ -305,13 +305,14 @@ the routes, the cheapest cuts, and the controls that apply.
 
 ## Drawing the graph
 
-The report explains; sometimes you need the graph. `apf graph` exports it in three
+The report explains; sometimes you need the graph. `apf graph` exports it in four
 dependency-free formats:
 
 ```bash
 apf graph posture.json                            # DOT for Graphviz
 apf graph posture.json --format mermaid            # renders in a GitHub README
 apf graph posture.json --format json -o graph.json
+apf graph posture.json --format html -o graph.html # interactive, offline
 apf graph posture.json --focus u-maria --depth 2   # the neighbourhood, not the hairball
 ```
 
@@ -320,6 +321,52 @@ their score, high and critical nodes are highlighted, identifiers are sanitised
 and escaped, and the output is byte-identical across runs. `--max-nodes` refuses
 an unreadable diagram instead of drawing one. See
 [docs/visualisation.md](docs/visualisation.md).
+
+## Interactive graph (`--format html`)
+
+`apf graph` can now emit a self-contained HTML file with an interactive SVG:
+pan with drag, zoom with the wheel, click a node to highlight its neighbourhood
+and see its details. No external fonts, images or scripts — it works offline and
+can be emailed or attached to a ticket like the rest of the reports.
+
+```bash
+apf graph posture.json --format html -o graph.html
+apf graph posture.json --format html --focus u-maria --depth 2 -o neighbourhood.html
+```
+
+## Crown jewels
+
+Not every asset hurts equally. Tag the ones that matter most (domain controllers,
+payment systems, code repositories) as crown jewels and `apf` reports every
+identity that can reach them, with a boosted score so they surface above generic
+sensitive-resource reachability:
+
+```json
+{"id": "h-dc01", "name": "DC01", "crown_jewel": true}
+{"id": "s-finance", "path": "\\\\FILE\\finance", "crown_jewel": true}
+```
+
+```bash
+apf run posture.json --crown-jewel h-dc01 --crown-jewel s-finance
+```
+
+Crown jewels can be declared in the feed (`crown_jewel: true` on any account,
+host, group or share) or passed on the command line. The scope is recorded in
+the JSON output under `scope.crown_jewels`.
+
+## Assumed-breach scenarios
+
+Model "what if the attacker already controls X?" by overriding the start set:
+
+```bash
+apf run posture.json --assume-breach u-contractor
+apf run posture.json --assume-breach h-jump01   # expands to the accounts that can reach that host
+apf plan posture.json --assume-breach u-contractor --fail-if-residual
+```
+
+Accounts, hosts and groups are accepted; hosts and groups expand to the identities
+that already have access to them. The assumed entry points are recorded under
+`scope.assumed_breach` and override the default start set for that run.
 
 ## Risk acceptance that expires
 
