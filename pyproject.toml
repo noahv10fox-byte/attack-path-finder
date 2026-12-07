@@ -7,7 +7,7 @@ name = "attack-path-finder"
 version = "1.4.1"
 description = "Posture-based lateral-movement and attack-path analysis over authorized AD, asset and scan exports. Answers: if an attacker has X, what can they reach?"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.9"
 authors = [{ name = "Attack Path Finder contributors" }]
 keywords = [
@@ -26,7 +26,7 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Information Technology",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: MIT License",
+
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
