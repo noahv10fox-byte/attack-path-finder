@@ -19,6 +19,21 @@ CATEGORIES: Tuple[str, ...] = (
     "choke_points",
 )
 
+# MITRE ATT&CK techniques most relevant to each finding category. These are
+# *labels*, not assertions: a finding is evidence that the technique is
+# plausibly in play, not proof that it was used. Keep the list short and
+# canonical (https://attack.mitre.org/techniques/).
+MITRE_TECHNIQUES: Dict[str, Tuple[str, ...]] = {
+    "excessive_privilege": ("T1078", "T1098"),
+    "credential_reuse": ("T1550.002", "T1110"),
+    "host_posture": ("T1210", "T1021"),
+    "tier_violations": ("T1078.002", "T1558"),
+    "sensitive_resource_reachability": ("T1021.002", "T1039"),
+    "blast_radius": ("T1087", "T1069"),
+    "attack_paths": ("T1021.001", "T1021.002", "T1570"),
+    "choke_points": ("T1078", "T1550"),
+}
+
 CATEGORY_CODES = {
     "excessive_privilege": "EXCESS",
     "credential_reuse": "CRED",
@@ -130,6 +145,10 @@ class Finding:
         return finding_id(self.category, self.target)
 
     @property
+    def mitre(self) -> Tuple[str, ...]:
+        return MITRE_TECHNIQUES.get(self.category, ())
+
+    @property
     def severity_index(self) -> int:
         return RISK_LEVELS.index(self.risk_level)
 
@@ -145,6 +164,7 @@ class Finding:
             "reasons": list(self.reasons),
             "controls": [control.to_dict() for control in self.controls],
             "evidence": dict(self.evidence),
+            "mitre": list(self.mitre),
         }
 
     def __str__(self) -> str:  # pragma: no cover - display only

@@ -36,7 +36,7 @@ from .errors import ApfError, FeedError, ProfileError
 from .explain import controls_for, explain
 from .feed import Feed, ValidationResult, load_feed, validate_feed
 from .graph import Edge, MobilityGraph, Path, PathResult
-from .models import Finding, FindingSet
+from .models import MITRE_TECHNIQUES, Finding, FindingSet
 from .plan import Plan, PlanStep, build_plan, plan_removals, plan_summary
 from .scoring import ScoringProfile
 from .simulate import Change, PatchError, Simulation, simulate
@@ -49,6 +49,7 @@ from .waivers import (
 )
 
 __all__ = [
+    "MITRE_TECHNIQUES",
     "ApfError",
     "Change",
     "ConversionReport",
