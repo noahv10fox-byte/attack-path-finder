@@ -2,6 +2,18 @@
 
 All notable changes are recorded here.
 
+## [1.4.3] — 2026-12-07
+
+### Fixed
+
+* Tolerate UTF-8 BOM in every input reader (CLI, waivers, scoring profile, converter)
+  — files exported from Excel/Windows no longer fail to parse.
+
+### Changed
+
+* README now documents `--baseline`, `apf convert csv`, and MITRE ATT&CK labels.
+* GitHub Action (`action.yml`) exposes a `baseline` input for the regression gate.
+
 ## [1.4.2] — 2026-12-07
 
 ### Added

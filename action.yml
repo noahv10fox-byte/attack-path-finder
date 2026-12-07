@@ -10,6 +10,10 @@ inputs:
     description: Optional earlier feed. When set, the action also runs a before/after diff.
     required: false
     default: ""
+  baseline:
+    description: Optional previous run output (feed or saved report). When set, the action gates on findings that are new relative to it.
+    required: false
+    default: ""
   targets:
     description: Space-separated sensitive resource ids. Empty means use the feed's own sensitive set.
     required: false
@@ -53,6 +57,7 @@ runs:
       env:
         APF_FEED: ${{ inputs.feed }}
         APF_BEFORE: ${{ inputs.before }}
+        APF_BASELINE: ${{ inputs.baseline }}
         APF_TARGETS: ${{ inputs.targets }}
         APF_FAIL_ON: ${{ inputs.fail-on }}
         APF_PROFILE: ${{ inputs.profile }}
@@ -60,6 +65,7 @@ runs:
         set -euo pipefail
         args=(--format markdown -o attack-path-report.md --fail-on "$APF_FAIL_ON")
         if [ -n "$APF_PROFILE" ]; then args+=(--profile "$APF_PROFILE"); fi
+        if [ -n "$APF_BASELINE" ]; then args+=(--baseline "$APF_BASELINE"); fi
         for target in $APF_TARGETS; do args+=(--target "$target"); done
 
         apf validate "$APF_FEED" --strict > validation.txt

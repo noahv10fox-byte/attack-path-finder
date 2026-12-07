@@ -238,6 +238,22 @@ from a risk index over finding severities, so a pipeline can gate on it:
 apf diff before.json after.json --fail-on-regression
 ```
 
+## Regression gate (`--baseline`)
+
+`apf run` can compare the current feed against a saved previous run and gate on
+*new* findings — the ones that did not exist in the baseline:
+
+```bash
+apf run today.json --baseline last-week.json
+apf run today.json --baseline last-week.json --fail-on-new high
+```
+
+Findings are matched by their stable id, so a finding that was already present
+in the baseline never counts as new even if its severity changed. The exit code
+is `1` when at least one finding at or above the threshold is new, `0`
+otherwise. This is the recommended gate for nightly pipelines: it ignores
+accepted risk and surfaces only regressions.
+
 ## From findings to a plan
 
 A choke point ranks one edge. A plan answers the question an operator actually
@@ -332,6 +348,14 @@ apf waivers waivers.json --fail-on-expired                       # CI hygiene: t
 * Nothing is hidden: the report states the suppressed count, who accepted it and
   until when. See [docs/waivers.md](docs/waivers.md).
 
+## MITRE ATT&CK labels
+
+Every finding carries a MITRE ATT&CK technique id and name (e.g. `T1550.002` —
+Use Alternate Authentication Material: Pass the Hash). Labels appear in the JSON
+and markdown reports and are stable across runs, so they can be used to group
+findings by technique in a SIEM or ticket system. The mapping lives in
+`attack_path_finder.models.MITRE_TECHNIQUES`.
+
 ## CI integration
 
 Exit codes are part of the contract:
@@ -400,7 +424,8 @@ docs/              feed format, scoring model, real-export mapping, threat model
 * [Feed format](docs/feed-format.md) — every field, every validation code.
 * [Scoring model](docs/scoring.md) — weights, formulas, profiles, overrides.
 * [Mapping real exports](docs/mapping.md) — AD/CMDB/scanner → feed, field by field.
-* [Converting BloodHound](docs/convert.md) — SharpHound/BloodHound JSON → feed.
+* [Converting BloodHound and CSV](docs/convert.md) — SharpHound/BloodHound JSON
+  and CMDB/scanner CSV → feed, including column alias auto-detection.
 * [Planning and simulation](docs/planning.md) — how `plan`, `simulate` and
   `explain` decide, and where their limits are.
 * [Risk acceptance](docs/waivers.md) — dated waivers, expiry, SARIF suppressions.
