@@ -474,15 +474,32 @@ def _cmd_run(args: argparse.Namespace) -> int:
         if isinstance(baseline, dict) and "findings" in baseline:
             bfindings = baseline.get("findings")
             if isinstance(bfindings, dict):
-                for items in bfindings.values():
-                    if isinstance(items, list):
-                        for item in items:
-                            if isinstance(item, dict) and isinstance(item.get("id"), str):
-                                baseline_ids.add(item["id"])
+                for category, items in bfindings.items():
+                    if not isinstance(items, list):
+                        print(
+                            "error: invalid baseline: findings category {!r} must be a list".format(
+                                category
+                            ),
+                            file=sys.stderr,
+                        )
+                        return EXIT_USAGE
+                    for item in items:
+                        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                            print(
+                                "error: invalid baseline: each finding must be an object with a string id",
+                                file=sys.stderr,
+                            )
+                            return EXIT_USAGE
+                        baseline_ids.add(item["id"])
             elif isinstance(bfindings, list):
                 for item in bfindings:
-                    if isinstance(item, dict) and isinstance(item.get("id"), str):
-                        baseline_ids.add(item["id"])
+                    if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                        print(
+                            "error: invalid baseline: each finding must be an object with a string id",
+                            file=sys.stderr,
+                        )
+                        return EXIT_USAGE
+                    baseline_ids.add(item["id"])
             else:
                 print(
                     "error: invalid baseline: 'findings' must be a list or object",
