@@ -4,6 +4,39 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] — 2026-12-07
+
+The graph becomes something you can look at, and the tool starts testing its own
+claims on random input instead of only on examples.
+
+### Added
+
+* **`apf graph`** — export the posture graph as **DOT** (Graphviz), **Mermaid**
+  (renders inline in a GitHub README, issue or PR) or **JSON**. Node shape
+  encodes the kind, accounts and hosts carry their score, high/critical nodes are
+  highlighted, labels and identifiers are escaped, and `--focus ID --depth N`
+  keeps the output to a neighbourhood. `--max-nodes` (default 400) refuses an
+  unreadable diagram with a message instead of drawing a hairball.
+* **Randomised invariant suite** (`tests/test_properties.py`, 60 generated feeds
+  per invariant, 420 cases): paths must be contiguous and cycle-free, scores
+  bounded, every renderer must produce output, a feed diffed against itself must
+  be `unchanged`, and — the important one — **a plan must survive materialisation**:
+  applying `plan_removals()` to the feed has to leave exactly the residual path
+  count the plan reported. That invariant is what caught the parallel-route bug
+  in 1.2.0; it now runs on every commit over input nobody hand-wrote.
+* `plan_removals()` is public and shared by `apf plan --apply` and the tests, so
+  the CLI and the invariant cannot drift apart.
+
+### Changed
+
+* `apf graph` collects every entity, not only the scored ones: `snapshot_scores`
+  contains accounts and hosts, and drawing only those silently dropped groups and
+  shares — exactly the relationships worth showing.
+
+### Tests
+
+* 713 tests (was 274), 0.97 s, no network.
+
 ## [1.2.0] — 2026-12-07
 
 Risk acceptance that expires, a report you can hand to someone, and a plan that

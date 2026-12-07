@@ -16,7 +16,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, List, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from ._version import __version__
 from .analysis import analyze
@@ -26,7 +26,10 @@ from .explain import explain
 from .feed import Feed, load_feed, validate_feed
 from .findings import resolve_starts, resolve_targets
 from .graph import MobilityGraph
-from .plan import DEFAULT_MAX_STEPS, build_plan
+from .graph_export import DEFAULT_MAX_NODES
+from .graph_export import FORMATS as GRAPH_FORMATS
+from .graph_export import render as render_graph
+from .plan import DEFAULT_MAX_STEPS, build_plan, plan_removals
 from .report import (
     FORMATS,
     render_analysis,
@@ -203,6 +206,44 @@ def build_parser() -> argparse.ArgumentParser:
         "--fail-on-expired",
         action="store_true",
         help="exit 1 when any waiver has passed its expiry date",
+    )
+
+    graph_parser = sub.add_parser(
+        "graph", help="export the posture graph as DOT, Mermaid or JSON"
+    )
+    graph_parser.add_argument("feed", help="posture feed JSON, or '-' for stdin")
+    _add_analysis_args(graph_parser)
+    graph_parser.add_argument(
+        "--format",
+        "-f",
+        choices=GRAPH_FORMATS,
+        default="dot",
+        help="diagram format (default: dot)",
+    )
+    graph_parser.add_argument("--output", "-o", metavar="PATH", help="write the graph here")
+    graph_parser.add_argument(
+        "--quiet", "-q", action="store_true", help="no status line on stderr"
+    )
+    graph_parser.add_argument(
+        "--focus",
+        metavar="ID",
+        help="export the neighbourhood of this node instead of the whole graph",
+    )
+    graph_parser.add_argument(
+        "--depth",
+        type=int,
+        default=2,
+        metavar="N",
+        help="how many hops around --focus to keep (default: 2)",
+    )
+    graph_parser.add_argument(
+        "--max-nodes",
+        type=int,
+        default=DEFAULT_MAX_NODES,
+        metavar="N",
+        help="refuse to draw more than this many nodes (default: {})".format(
+            DEFAULT_MAX_NODES
+        ),
     )
 
     validate = sub.add_parser("validate", help="check a feed without analysing it")
@@ -437,23 +478,7 @@ def _apply_plan(
     again from scratch. Comparing the two catches a planner regression in the
     same command that produces the artifact, which is worth the extra analysis.
     """
-    edges = [edge for step in plan.steps for edge in step.edges]
-    # ``admin_access_share`` is derived from local admin rights on the share's
-    # host: once that right is removed the edge no longer exists, so asking for
-    # it again would be rejected. Apply the cause, not the consequence.
-    stripped_hosts = {
-        edge["dst"] for edge in edges if edge["type"] == "local_admin_on"
-    }
-    specs: List[str] = []
-    for edge in edges:
-        if edge["type"] == "admin_access_share" and edge.get("detail", {}).get(
-            "host"
-        ) in stripped_hosts:
-            continue
-        spec = "{}:{}->{}".format(edge["type"], edge["src"], edge["dst"])
-        if spec not in specs:
-            specs.append(spec)
-
+    specs = plan_removals(plan)
     patched, changes = apply_patches(feed, remove_edges=specs)
     target = Path(args.apply)
     if target.parent and not target.parent.exists():
@@ -556,6 +581,32 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         getattr(args, "output", None),
         bool(getattr(args, "quiet", False)),
     )
+    return EXIT_OK
+
+
+def _cmd_graph(args: argparse.Namespace) -> int:
+    feed = load_feed(args.feed)
+    profile = _load_profile(args)
+    validate_feed(feed, strict=False).raise_for_errors()
+    graph = MobilityGraph(feed, profile)
+    try:
+        text = render_graph(
+            graph,
+            args.format,
+            focus=args.focus,
+            depth=max(0, args.depth),
+            max_nodes=max(1, args.max_nodes),
+        )
+    except KeyError as exc:
+        print(
+            "error: no entity with id {!r} in this feed".format(exc.args[0]),
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    except ValueError as exc:
+        print("error: {}".format(exc), file=sys.stderr)
+        return EXIT_USAGE
+    _write_output(text, args.output, args.quiet)
     return EXIT_OK
 
 
@@ -663,6 +714,7 @@ def _cmd_profile(args: argparse.Namespace) -> int:
 _COMMANDS = {
     "run": _cmd_run,
     "diff": _cmd_diff,
+    "graph": _cmd_graph,
     "plan": _cmd_plan,
     "simulate": _cmd_simulate,
     "explain": _cmd_explain,

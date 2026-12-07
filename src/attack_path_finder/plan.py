@@ -215,6 +215,30 @@ def build_plan(
     return plan
 
 
+def plan_removals(plan: Plan) -> List[str]:
+    """Edge specs that implement the plan, in the form ``TYPE:SRC->DST``.
+
+    Two rules matter for the result to be applicable:
+
+    * A ``local_admin`` step is implemented by removing the local admin right.
+      The ``admin_access_share`` edges it implies disappear with it, so asking
+      for them again would be rejected by the patcher.
+    * A step whose unit owns several edges removes each of them exactly once.
+    """
+    edges = [edge for step in plan.steps for edge in step.edges]
+    stripped_hosts = {edge["dst"] for edge in edges if edge["type"] == EDGE_LOCAL_ADMIN}
+    specs: List[str] = []
+    for edge in edges:
+        if edge["type"] == EDGE_ADMIN_SHARE and edge.get("detail", {}).get(
+            "host"
+        ) in stripped_hosts:
+            continue
+        spec = "{}:{}->{}".format(edge["type"], edge["src"], edge["dst"])
+        if spec not in specs:
+            specs.append(spec)
+    return specs
+
+
 def plan_summary(plan: Plan) -> Dict[str, Any]:
     """Compact summary suitable for headers and logs."""
     return {

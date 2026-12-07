@@ -102,6 +102,10 @@ apf plan examples/posture.json --apply /tmp/next.json
 
 # 13. Accept a risk with a deadline, and a report for the review
 apf run examples/posture.json --suppress examples/waivers.json --format html -o reports/posture.html
+
+# 14. Draw the graph: Graphviz, Mermaid or JSON
+apf graph examples/posture.json --focus u-admin --depth 2
+apf graph examples/posture.json --format mermaid > docs/graph.md
 ```
 
 ## What the output looks like
@@ -274,6 +278,24 @@ simulated posture so it can become the next iteration's baseline.
 factors behind it, groups, inbound and outbound edges, what the node can reach,
 the routes, the cheapest cuts, and the controls that apply.
 
+## Drawing the graph
+
+The report explains; sometimes you need the graph. `apf graph` exports it in three
+dependency-free formats:
+
+```bash
+apf graph posture.json                            # DOT for Graphviz
+apf graph posture.json --format mermaid            # renders in a GitHub README
+apf graph posture.json --format json -o graph.json
+apf graph posture.json --focus u-maria --depth 2   # the neighbourhood, not the hairball
+```
+
+Shapes encode the kind (account, host, group, share), accounts and hosts carry
+their score, high and critical nodes are highlighted, identifiers are sanitised
+and escaped, and the output is byte-identical across runs. `--max-nodes` refuses
+an unreadable diagram instead of drawing one. See
+[docs/visualisation.md](docs/visualisation.md).
+
 ## Risk acceptance that expires
 
 A finding nobody is fixing this quarter should not be deleted from the report, and
@@ -343,10 +365,11 @@ src/attack_path_finder/
 ├── simulate.py    patch a copy of the feed, then diff it
 ├── explain.py     one-node dossier: score, edges, reach, paths, cuts, controls
 ├── waivers.py     dated risk acceptance: matching, expiry, active findings
+├── graph_export.py DOT / Mermaid / JSON export with focus and size limits
 ├── report.py      text / json / markdown / sarif renderers
 ├── html_report.py one self-contained, fully escaped HTML report
 └── cli.py         subcommands and exit codes
-tests/             274 tests, no network, no fixtures from a real environment
+tests/             713 tests, no network, no fixtures from a real environment
 examples/          fictional feeds: a baseline and its remediated version
 docs/              feed format, scoring model, real-export mapping, threat model
 ```
@@ -370,6 +393,7 @@ docs/              feed format, scoring model, real-export mapping, threat model
 * [Planning and simulation](docs/planning.md) — how `plan`, `simulate` and
   `explain` decide, and where their limits are.
 * [Risk acceptance](docs/waivers.md) — dated waivers, expiry, SARIF suppressions.
+* [Drawing the graph](docs/visualisation.md) — DOT, Mermaid, focus, escaping.
 * [Threat model](docs/threat-model.md) — what this tool is and is not.
 
 ## Development

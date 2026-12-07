@@ -78,6 +78,10 @@ jobs:
           print("suppressed:", waived["summary"]["suppressed"])
           PY
           apf waivers examples/waivers.json
+          apf graph examples/posture.json -o /tmp/graph.dot
+          grep -q "digraph attack_path_finder" /tmp/graph.dot
+          apf graph examples/posture.json --format mermaid --focus u-admin --depth 1 > /tmp/graph.mmd
+          grep -q "graph LR" /tmp/graph.mmd
 
   package:
     name: build and install
