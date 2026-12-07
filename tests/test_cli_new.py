@@ -70,3 +70,15 @@ def test_explain_all_json():
     data = json.loads(out)
     assert isinstance(data, list)
     assert all("node" in d for d in data)
+
+
+def test_completions_bash():
+    import contextlib
+    import io
+
+    from attack_path_finder.cli import main
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = main(["completions", "bash"])
+    assert code == 0
+    assert "complete -F" in buf.getvalue()
