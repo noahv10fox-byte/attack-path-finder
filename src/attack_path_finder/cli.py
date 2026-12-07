@@ -89,6 +89,14 @@ def build_parser() -> argparse.ArgumentParser:
             "excluded from --fail-on, expired ones are not"
         ),
     )
+    run.add_argument(
+        "--baseline",
+        metavar="FILE",
+        help=(
+            "previous run output (JSON); exit 1 when new findings appear that "
+            "were not in the baseline"
+        ),
+    )
 
     diff = sub.add_parser("diff", help="compare two posture feeds")
     diff.add_argument("before", help="earlier posture feed")
@@ -441,7 +449,38 @@ def _cmd_run(args: argparse.Namespace) -> int:
     outcome = (
         apply_waivers(analysis.findings.flat(), waivers) if waivers is not None else None
     )
-    return _report(analysis, args, outcome)
+    code = _report(analysis, args, outcome)
+    # Baseline comparison: new findings not present in the baseline fail the gate.
+    baseline_path = getattr(args, "baseline", None)
+    if baseline_path:
+        try:
+            baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print("error: cannot read baseline: {}".format(exc), file=sys.stderr)
+            return EXIT_USAGE
+        baseline_ids = set()
+        bfindings = baseline.get("findings", baseline)
+        if isinstance(bfindings, dict):
+            for items in bfindings.values():
+                if isinstance(items, list):
+                    for item in items:
+                        if isinstance(item, dict) and "id" in item:
+                            baseline_ids.add(item["id"])
+        elif isinstance(bfindings, list):
+            for item in bfindings:
+                if isinstance(item, dict) and "id" in item:
+                    baseline_ids.add(item["id"])
+        current_ids = {f.id for f in analysis.findings.flat()}
+        new_ids = current_ids - baseline_ids
+        if new_ids:
+            print(
+                "baseline: {} new finding(s): {}".format(
+                    len(new_ids), ", ".join(sorted(new_ids))
+                ),
+                file=sys.stderr,
+            )
+            code = EXIT_FINDINGS
+    return code
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:
