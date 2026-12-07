@@ -413,13 +413,14 @@ def _analysis_markdown(
                 )
             out.append("")
             continue
-        out.append("| Risk | Score | Subject | Controls |")
-        out.append("| --- | ---: | --- | --- |")
+        out.append("| Risk | Score | Subject | Controls | MITRE |")
+        out.append("| --- | ---: | --- | --- | --- |")
         for finding in findings[:20]:
             controls = ", ".join(control.id for control in finding.controls) or "—"
+            mitre = ", ".join(finding.mitre) or "—"
             out.append(
-                "| {} | {:.1f} | `{}` | {} |".format(
-                    _RISK_LABEL[finding.risk_level], finding.score, finding.subject, controls
+                "| {} | {:.1f} | `{}` | {} | {} |".format(
+                    _RISK_LABEL[finding.risk_level], finding.score, finding.subject, controls, mitre
                 )
             )
         out.append("")
