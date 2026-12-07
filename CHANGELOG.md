@@ -2,6 +2,15 @@
 
 All notable changes are recorded here.
 
+## [1.4.2] — 2026-12-07
+
+### Added
+
+* **`apf convert csv`** — turn a CMDB/scanner CSV export into a feed; auto-detects
+  common column aliases, mixes kinds in one file.
+* **`--baseline FILE`** on `apf run` — gate on new findings vs a previous run.
+* 724 tests (was 723).
+
 ## [1.4.1] — 2026-12-07
 
 Patch release: converter CLI integration, explain --all, shell completions,
