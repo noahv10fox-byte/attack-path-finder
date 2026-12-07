@@ -70,8 +70,8 @@ def _node_kind(raw: Any) -> str:
 def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
     report = ConversionReport(source="bloodhound")
 
-    nodes = []
-    edges = []
+    nodes: List[Any] = []
+    edges: List[Any] = []
     if isinstance(payload, list):
         for item in payload:
             if isinstance(item, dict):
@@ -89,10 +89,10 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
     if not nodes and not edges:
         raise ValueError("bloodhound export has no nodes or edges")
 
-    accounts = []
-    hosts = []
-    groups = []
-    shares = []
+    accounts: List[Dict[str, Any]] = []
+    hosts: List[Dict[str, Any]] = []
+    groups: List[Dict[str, Any]] = []
+    shares: List[Dict[str, Any]] = []
 
     seen_ids = set()
     id_kind = {}
@@ -103,9 +103,11 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
             continue
         seen_ids.add(nid)
         kind = _node_kind(raw)
-        props = {}
+        props: Dict[str, Any] = {}
         if isinstance(raw, dict):
             props = raw.get("Properties") or raw.get("properties") or {}
+            if not isinstance(props, dict):
+                props = {}
             if not isinstance(props, dict):
                 props = {}
         name = props.get("name") or props.get("Name") or nid
