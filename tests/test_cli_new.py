@@ -60,12 +60,16 @@ def test_explain_html_format(tmp_path):
 
 def test_explain_all_json():
     import json
+    import os
     import subprocess
     import sys
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = "src"
     out = subprocess.check_output(
         [sys.executable, "-m", "attack_path_finder.cli", "explain", "examples/posture.json", "--all", "--format", "json"],
         cwd=".",
-        env={"PYTHONPATH": "src"},
+        env=env,
     )
     data = json.loads(out)
     assert isinstance(data, list)
