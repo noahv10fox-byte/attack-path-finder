@@ -105,7 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     plan.add_argument("feed", help="posture feed JSON, or '-' for stdin")
     _add_analysis_args(plan)
-    _add_limited_output_args(plan, ("text", "json", "markdown"))
+    _add_limited_output_args(plan, ("text", "json", "markdown", "html"))
     plan.add_argument(
         "--max-steps",
         type=int,
@@ -185,7 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="sensitive resource to trace toward (repeatable)",
     )
     explain_parser.add_argument("--profile", metavar="FILE", help="scoring profile JSON")
-    _add_limited_output_args(explain_parser, ("text", "json", "markdown"))
+    _add_limited_output_args(explain_parser, ("text", "json", "markdown", "html"))
 
     waiver_parser = sub.add_parser(
         "waivers", help="validate a risk-acceptance file and show what has expired"
@@ -259,6 +259,23 @@ def build_parser() -> argparse.ArgumentParser:
     profile = sub.add_parser("profile", help="print or write a scoring profile")
     profile.add_argument("--write", metavar="PATH", help="write the default profile here")
     profile.add_argument("--format", choices=("json",), default="json")
+
+    merge_parser = sub.add_parser("merge", help="combine two posture feeds into one")
+    merge_parser.add_argument("left", help="first posture feed")
+    merge_parser.add_argument("right", help="second posture feed")
+    merge_parser.add_argument("--output", "-o", metavar="PATH", help="write the merged feed here")
+    merge_parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
+
+    init = sub.add_parser("init", help="write a starter posture feed you can fill in")
+    init.add_argument(
+        "--output", "-o", metavar="PATH", default="posture.json",
+        help="where to write the feed (default: posture.json)",
+    )
+    init.add_argument(
+        "--force", action="store_true",
+        help="overwrite the output file if it already exists",
+    )
+    init.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
 
     return parser
 
@@ -711,10 +728,75 @@ def _cmd_profile(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+STARTER_FEED = '''{
+  "_comment": "Starter posture feed. Replace the fictional objects below with your own export.",
+  "metadata": {
+    "organization": "Example Corp",
+    "collected_at": "2026-01-01",
+    "sources": ["AD export", "CMDB export", "share ACL report"],
+    "scope": "corp.example.internal"
+  },
+  "accounts": [
+    {"id": "u-example", "name": "example.user", "type": "domain_user", "tier": 2, "mfa": false}
+  ],
+  "hosts": [
+    {"id": "h-example", "name": "FILE01", "os": "Windows Server 2022", "tier": 1,
+     "exposed_smb": true, "reachable_accounts": ["u-example"], "reachable_via": ["smb"]}
+  ],
+  "groups": [
+    {"id": "g-example", "name": "EXAMPLE GROUP", "is_high_privilege": false, "members": []}
+  ],
+  "shares": [
+    {"id": "s-example", "path": "\\\\FILE01\\\\example", "host": "h-example",
+     "allowed_accounts": ["u-example"], "permissions": "read", "sensitive": true}
+  ]
+}
+'''
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    target = Path(args.output)
+    if target.exists() and not args.force:
+        print("error: {} already exists (use --force to overwrite)".format(target), file=sys.stderr)
+        return EXIT_USAGE
+    if target.parent and not target.parent.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(STARTER_FEED, encoding="utf-8", newline="\n")
+    if not args.quiet:
+        print("wrote {}".format(target), file=sys.stderr)
+    return EXIT_OK
+
+
+def _cmd_merge(args: argparse.Namespace) -> int:
+    left = load_feed(args.left)
+    right = load_feed(args.right)
+    merged = Feed(
+        accounts=list(left.accounts) + list(right.accounts),
+        hosts=list(left.hosts) + list(right.hosts),
+        groups=list(left.groups) + list(right.groups),
+        shares=list(left.shares) + list(right.shares),
+        metadata={**left.metadata, **right.metadata},
+        source="{} + {}".format(left.source or "left", right.source or "right"),
+    )
+    text = json.dumps(merged.to_dict(), indent=2, sort_keys=True) + "\n"
+    if args.output:
+        target = Path(args.output)
+        if target.parent and not target.parent.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        if not args.quiet:
+            print("wrote {}".format(target), file=sys.stderr)
+    else:
+        _write_output(text, None, True)
+    return EXIT_OK
+
+
 _COMMANDS = {
     "run": _cmd_run,
     "diff": _cmd_diff,
     "graph": _cmd_graph,
+    "init": _cmd_init,
+    "merge": _cmd_merge,
     "plan": _cmd_plan,
     "simulate": _cmd_simulate,
     "explain": _cmd_explain,

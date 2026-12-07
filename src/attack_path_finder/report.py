@@ -113,6 +113,12 @@ def _as_json(data: Mapping[str, Any]) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False, sort_keys=False)
 
 
+def _html_escape(value: Any) -> str:
+    import html
+
+    return html.escape(str(value), quote=True)
+
+
 def _table(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
     rows = [[str(cell) for cell in row] for row in rows]
     widths = [len(header) for header in headers]
@@ -847,6 +853,8 @@ def render_plan(plan: Any, fmt: str = "text") -> str:
         return _as_json(plan.to_dict())
     if fmt == "markdown":
         return _plan_markdown(plan)
+    if fmt == "html":
+        return _plan_html(plan)
     return _plan_text(plan)
 
 
@@ -954,6 +962,25 @@ def _plan_markdown(plan: Any) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def _plan_html(plan: Any) -> str:
+    rows = []
+    for step in plan.steps:
+        rows.append(
+            "<tr><td>{}</td><td>{}</td><td>{} → {}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+                step.index, step.unit, _html_escape(step.source), _html_escape(step.destination),
+                len(step.edges), step.paths_closed, step.paths_remaining,
+            )
+        )
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Plan</title>"
+        "<style>body{{font-family:system-ui,sans-serif;margin:2rem}}table{{border-collapse:collapse;width:100%}}"
+        "th,td{{border:1px solid #ccc;padding:.4rem;text-align:left}}</style></head><body>"
+        "<h1>Remediation plan</h1><p>{} paths initially · {} closed · {} remaining (complete: {})</p>"
+        "<table><tr><th>#</th><th>Change</th><th>Target</th><th>Edges</th><th>Closed</th><th>Remaining</th></tr>{}</table></body></html>"
+    ).format(plan.initial_paths, plan.initial_paths - plan.remaining_paths, plan.remaining_paths,
+             "yes" if plan.complete else "no", "".join(rows))
+
+
 # ---------------------------------------------------------------------------
 # Node dossier
 # ---------------------------------------------------------------------------
@@ -964,6 +991,8 @@ def render_explain(dossier: Mapping[str, Any], fmt: str = "text") -> str:
         return _as_json(dossier)
     if fmt == "markdown":
         return _explain_markdown(dossier)
+    if fmt == "html":
+        return _explain_html(dossier)
     return _explain_text(dossier)
 
 
@@ -1096,6 +1125,30 @@ def _explain_text(dossier: Mapping[str, Any]) -> str:
         "=" * 78,
     ]
     return "\n".join(header + _explain_lines(dossier)).rstrip() + "\n"
+
+
+def _explain_html(dossier: Mapping[str, Any]) -> str:
+    score = dossier["score"]
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Dossier</title>"
+        "<style>body{{font-family:system-ui,sans-serif;margin:2rem}}table{{border-collapse:collapse}}"
+        "th,td{{border:1px solid #ccc;padding:.4rem;text-align:left}}</style></head><body>"
+        "<h1>{}</h1><p><code>{}</code> · {} · tier {} · score {:.1f} ({})</p>"
+        "<h2>Reasons</h2><p>{}</p>"
+        "<h2>Controls</h2><ul>{}</ul></body></html>"
+    ).format(
+        _html_escape(dossier.get("label")),
+        _html_escape(dossier.get("node")),
+        _html_escape(dossier.get("kind")),
+        _html_escape(dossier.get("tier")),
+        float(score.get("score", 0.0)),
+        _html_escape(score.get("risk_level")),
+        _html_escape("; ".join(score.get("reasons") or [])) or "none",
+        "".join(
+            "<li><strong>{}</strong> — {}</li>".format(_html_escape(c["id"]), _html_escape(c["action"]))
+            for c in dossier.get("controls", [])
+        ) or "<li>none</li>",
+    )
 
 
 def _explain_markdown(dossier: Mapping[str, Any]) -> str:

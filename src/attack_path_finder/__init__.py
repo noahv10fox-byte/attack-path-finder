@@ -33,12 +33,19 @@ from .analysis import analyze
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
 from .explain import controls_for, explain
-from .feed import Feed, load_feed, validate_feed
+from .feed import Feed, ValidationResult, load_feed, validate_feed
 from .graph import Edge, MobilityGraph, Path, PathResult
 from .models import Finding, FindingSet
-from .plan import Plan, PlanStep, build_plan
+from .plan import Plan, PlanStep, build_plan, plan_removals, plan_summary
 from .scoring import ScoringProfile
 from .simulate import Change, PatchError, Simulation, simulate
+from .waivers import (
+    Waiver,
+    WaiverOutcome,
+    apply_waivers,
+    load_waivers,
+    parse_waivers,
+)
 
 __all__ = [
     "ApfError",
@@ -57,13 +64,21 @@ __all__ = [
     "ProfileError",
     "ScoringProfile",
     "Simulation",
+    "ValidationResult",
+    "Waiver",
+    "WaiverOutcome",
     "__version__",
     "analyze",
+    "apply_waivers",
     "build_plan",
     "controls_for",
     "diff_feeds",
     "explain",
     "load_feed",
+    "load_waivers",
+    "parse_waivers",
+    "plan_removals",
+    "plan_summary",
     "simulate",
     "validate_feed",
 ]

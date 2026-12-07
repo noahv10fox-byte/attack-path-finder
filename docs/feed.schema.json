@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/noahv10fox-byte/attack-path-finder/docs/feed.schema.json",
+  "title": "Attack Path Finder posture feed",
+  "description": "Authorized AD, asset-inventory and scan export describing accounts, hosts, groups and shares.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "_comment": { "type": "string" },
+    "$schema": { "type": "string", "format": "uri" },
+    "metadata": {
+      "type": "object",
+      "description": "Free-form provenance: organization, collected_at, sources, scope, etc.",
+      "additionalProperties": true
+    },
+    "accounts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/account" }
+    },
+    "hosts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/host" }
+    },
+    "groups": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/group" }
+    },
+    "shares": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/share" }
+    }
+  },
+  "$defs": {
+    "account": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "tier": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "mfa": { "type": "boolean" },
+        "is_admin": { "type": "boolean" },
+        "is_readonly": { "type": "boolean" },
+        "reused_credentials": { "type": "boolean" },
+        "can_delegate": { "type": "boolean" },
+        "ticket_granting": { "type": "boolean" }
+      }
+    },
+    "host": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "os": { "type": "string" },
+        "tier": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "exposed_rdp": { "type": "boolean" },
+        "exposed_smb": { "type": "boolean" },
+        "exposed_winrm": { "type": "boolean" },
+        "stored_creds_files": { "type": "boolean" },
+        "gpo_weaknesses": { "type": "boolean" },
+        "reachable_accounts": { "type": "array", "items": { "type": "string" } },
+        "reachable_via": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["rdp", "smb", "winrm", "other"] }
+        },
+        "local_admin_accounts": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "is_high_privilege": { "type": "boolean" },
+        "members": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "share": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "path": { "type": "string" },
+        "host": { "type": "string" },
+        "allowed_accounts": { "type": "array", "items": { "type": "string" } },
+        "allowed_groups": { "type": "array", "items": { "type": "string" } },
+        "permissions": {
+          "type": "string",
+          "enum": ["read", "write", "read_write", "change", "full_control", "none"]
+        },
+        "sensitive": { "type": "boolean" }
+      }
+    }
+  }
+}

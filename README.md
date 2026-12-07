@@ -64,6 +64,9 @@ access, and no telemetry.
 ## Quickstart
 
 ```bash
+# 0. Start from a template
+apf init -o posture.json
+
 # 1. Validate an export before trusting its conclusions
 apf validate examples/posture.json --strict
 

@@ -1,6 +1,39 @@
 # Changelog
 
-All notable changes are recorded here. The format follows
+All notable changes are recorded here.
+
+## [1.4.0] — 2026-12-07
+
+Usability, discoverability and release readiness.
+
+### Added
+
+* **`apf init`** — writes a commented starter feed you can fill in, passing
+  `apf validate --strict` out of the box.
+* **`apf merge A.json B.json`** — combine two feeds (accounts, hosts, groups,
+  shares) into one, so multi-domain or multi-site postures can be analysed
+  together.
+* **`--format html`** for `plan` and `explain`, matching `run` and `diff`.
+* **`docs/feed.schema.json`** — JSON Schema for the feed format, so editors and
+  pipelines can validate before the tool runs.
+* **`.github/workflows/release.yml`** — builds sdist+wheel, publishes to PyPI
+  with trusted publishing (OIDC) and creates a GitHub Release on a `v*` tag.
+* **Public API expansion**: `ValidationResult`, `Waiver`, `WaiverOutcome`,
+  `plan_removals`, `plan_summary`, `apply_waivers`, `load_waivers`,
+  `parse_waivers` are now exported from the package, matching the library-use
+  promise in the README.
+
+### Changed
+
+* `__init__.py` now re-exports everything the CHANGELOG has advertised since
+  1.1.0, so `from attack_path_finder import ...` works for the whole documented
+  surface.
+
+### Tests
+
+* 718 tests (was 713): starter feed validates, merge combines, html renders for
+  plan and explain.
+ The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
