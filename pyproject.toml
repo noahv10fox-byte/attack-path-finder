@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "attack-path-finder"
-version = "1.6.1"
+version = "1.6.2"
 description = "Posture-based lateral-movement and attack-path analysis over authorized AD, asset and scan exports. Answers: if an attacker has X, what can they reach?"
 readme = "README.md"
 license = "MIT"
