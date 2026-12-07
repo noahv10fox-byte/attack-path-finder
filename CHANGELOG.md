@@ -2,6 +2,18 @@
 
 All notable changes are recorded here.
 
+## [1.4.1] — 2026-12-07
+
+Patch release: converter CLI integration, explain --all, shell completions,
+MITRE ATT&CK labels, build metadata cleanup.
+
+### Added
+
+* **`apf explain --all`** — one pass over every high/critical identity.
+* **`apf completions`** — bash/zsh/fish completion scripts.
+* MITRE ATT&CK technique labels on every finding (JSON + markdown report).
+* 722 tests (was 721).
+
 ## [1.4.0] — 2026-12-07
 
 Usability, discoverability and release readiness.
