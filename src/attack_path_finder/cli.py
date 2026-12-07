@@ -16,7 +16,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Optional, Sequence, Set
 
 from ._version import __version__
 from .analysis import analyze
@@ -620,7 +620,7 @@ def _apply_plan(
     profile: ScoringProfile,
     plan: Any,
     starts: Sequence[str],
-    targets: Sequence[str],
+    targets: Set[str],
 ) -> int:
     """Write the patched feed and prove the plan closes what it promised.
 
@@ -692,9 +692,13 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         target = Path(args.save_patched)
         if target.parent and not target.parent.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
+        patched_feed = simulation.patched_feed
+        if patched_feed is None:
+            print("error: simulation produced no patched feed", file=sys.stderr)
+            return EXIT_USAGE
         with target.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(
-                json.dumps(simulation.patched_feed.to_dict(), indent=2, sort_keys=True) + "\n"
+                json.dumps(patched_feed.to_dict(), indent=2, sort_keys=True) + "\n"
             )
         if not args.quiet:
             print("wrote {}".format(target), file=sys.stderr)

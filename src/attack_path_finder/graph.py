@@ -429,7 +429,7 @@ class MobilityGraph:
                     continue
                 for grant in grants:
                     if isinstance(grant, str):
-                        principal_raw = grant
+                        principal_raw: Any = grant
                         permission = "control"
                     elif isinstance(grant, dict):
                         principal_raw = (
@@ -438,7 +438,7 @@ class MobilityGraph:
                             or grant.get("account")
                             or grant.get("id")
                         )
-                        permission = (
+                        permission = str(
                             grant.get("permission")
                             or grant.get("kind")
                             or grant.get("type")

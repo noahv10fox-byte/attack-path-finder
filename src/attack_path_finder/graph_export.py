@@ -111,7 +111,7 @@ def _selected(
 
 def _risk(graph: MobilityGraph, node: str) -> str:
     score = graph.score(node)
-    return graph.profile.risk_level(score.score, kind=graph.kind_of(node))
+    return graph.profile.risk_level(score.score, kind=graph.kind_of(node) or "account")
 
 
 def _edges(graph: MobilityGraph, nodes: Set[str]) -> List[Dict[str, Any]]:

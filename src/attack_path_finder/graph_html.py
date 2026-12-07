@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import html
 import json
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .graph import MobilityGraph
 from .graph_export import _edges, _label, _selected
@@ -42,7 +42,7 @@ _KIND_SHAPE = {
 def _risk(graph: MobilityGraph, node: str) -> str:
     score = graph.score(node)
     try:
-        return graph.profile.risk_level(score.score, kind=graph.kind_of(node))
+        return graph.profile.risk_level(score.score, kind=graph.kind_of(node) or "account")
     except (KeyError, TypeError, ValueError):  # pragma: no cover - defensive
         return "low"
 
@@ -143,15 +143,23 @@ def render_interactive(
             }
         )
 
-    nodes_json = json.dumps(node_list, ensure_ascii=False).replace("</", r"<\/")
-    edges_json = json.dumps(edge_list, ensure_ascii=False).replace("</", r"<\/")
+    def _safe_json(value: Any) -> str:
+        return (
+            json.dumps(value, ensure_ascii=False)
+            .replace("</", "<" + chr(92) + "/")
+            .replace(chr(0x2028), chr(92) + "u2028")
+            .replace(chr(0x2029), chr(92) + "u2029")
+        )
+
+    nodes_json = _safe_json(node_list)
+    edges_json = _safe_json(edge_list)
 
     body = _PAGE
     body = body.replace("__TITLE__", html.escape(title, quote=True))
     body = body.replace("__NODES_JSON__", nodes_json)
     body = body.replace("__EDGES_JSON__", edges_json)
-    body = body.replace("__FILL_JSON__", json.dumps(_FILL).replace("</", r"<\/"))
-    body = body.replace("__STROKE_JSON__", json.dumps(_STROKE).replace("</", r"<\/"))
+    body = body.replace("__FILL_JSON__", _safe_json(_FILL))
+    body = body.replace("__STROKE_JSON__", _safe_json(_STROKE))
     return body
 
 

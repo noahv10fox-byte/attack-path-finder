@@ -450,8 +450,8 @@ def _check_controlled_by(item: Dict[str, Any], where: str, known: Dict[str, str]
     if not isinstance(value, list):
         error("E_FIELD_TYPE", "{}.controlled_by must be a list".format(where), where)
         return
-    principals = dict(known.get("accounts", {}))
-    principals.update(known.get("groups", {}))
+    principals = dict(known.get("accounts", {}))  # type: ignore[var-annotated,arg-type]
+    principals.update(known.get("groups", {}))  # type: ignore[arg-type]
     for entry in value:
         if isinstance(entry, str):
             if entry.lower() not in principals:
@@ -597,7 +597,7 @@ def _check_group_cycles(
         stack: List[Tuple[str, Iterator[str]]] = [(root, iter(adjacency.get(root, ())))]
         colour[root] = GREY
         while stack:
-            node, children = stack[-1]
+            node, children = stack[-1]  # type: ignore[assignment]
             advanced = False
             for child in children:
                 if child not in adjacency:

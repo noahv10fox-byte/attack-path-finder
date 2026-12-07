@@ -315,7 +315,7 @@ def apply_patches(
     remove_edges: Sequence[str] = (),
     enforce_mfa_accounts: Sequence[str] = (),
     disabled_services: Sequence[str] = (),
-    removed_memberships: Sequence[Tuple[str, str]] = (),
+    removed_memberships: Sequence[Any] = (),
     strict: bool = False,
 ) -> Tuple[Feed, List[Change]]:
     """Apply every patch to a copy of the feed, collecting applied and rejected changes."""
@@ -346,12 +346,35 @@ def apply_patches(
         host_id, _, service = spec.partition(":")
         attempt(disable_service, host_id, service)
     for membership in removed_memberships:
-        principal, _, group = membership.partition(":")
+        if isinstance(membership, tuple):
+            if len(membership) != 2 or not all(isinstance(x, str) for x in membership):
+                changes.append(
+                    Change(
+                        kind="remove_membership",
+                        target=str(membership),
+                        detail="expected principal:group",
+                        applied=False,
+                    )
+                )
+                continue
+            principal, group = membership
+        else:
+            principal, _, group = str(membership).partition(":")
+            if not group:
+                changes.append(
+                    Change(
+                        kind="remove_membership",
+                        target=str(membership),
+                        detail="expected principal:group",
+                        applied=False,
+                    )
+                )
+                continue
         if not group:
             changes.append(
                 Change(
                     kind="remove_membership",
-                    target=membership,
+                    target=str(membership),
                     detail="expected principal:group",
                     applied=False,
                 )
@@ -385,7 +408,7 @@ def simulate(
     remove_edges: Sequence[str] = (),
     enforce_mfa_accounts: Sequence[str] = (),
     disabled_services: Sequence[str] = (),
-    removed_memberships: Sequence[Tuple[str, str]] = (),
+    removed_memberships: Sequence[Any] = (),
     starts: Optional[Sequence[str]] = None,
     targets: Optional[Sequence[str]] = None,
     strict: bool = False,
