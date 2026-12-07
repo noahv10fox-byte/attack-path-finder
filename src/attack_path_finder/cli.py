@@ -109,9 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when the comparison verdict is 'regressed'",
     )
 
-    plan = sub.add_parser(
-        "plan", help="propose the smallest set of changes that closes the routes"
-    )
+    plan = sub.add_parser("plan", help="propose the smallest set of changes that closes the routes")
     plan.add_argument("feed", help="posture feed JSON, or '-' for stdin")
     _add_analysis_args(plan)
     _add_limited_output_args(plan, ("text", "json", "markdown", "html"))
@@ -222,9 +220,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when any waiver has passed its expiry date",
     )
 
-    graph_parser = sub.add_parser(
-        "graph", help="export the posture graph as DOT, Mermaid or JSON"
-    )
+    graph_parser = sub.add_parser("graph", help="export the posture graph as DOT, Mermaid or JSON")
     graph_parser.add_argument("feed", help="posture feed JSON, or '-' for stdin")
     _add_analysis_args(graph_parser)
     graph_parser.add_argument(
@@ -235,9 +231,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="diagram format (default: dot)",
     )
     graph_parser.add_argument("--output", "-o", metavar="PATH", help="write the graph here")
-    graph_parser.add_argument(
-        "--quiet", "-q", action="store_true", help="no status line on stderr"
-    )
+    graph_parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
     graph_parser.add_argument(
         "--focus",
         metavar="ID",
@@ -255,9 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_MAX_NODES,
         metavar="N",
-        help="refuse to draw more than this many nodes (default: {})".format(
-            DEFAULT_MAX_NODES
-        ),
+        help="refuse to draw more than this many nodes (default: {})".format(DEFAULT_MAX_NODES),
     )
 
     validate = sub.add_parser("validate", help="check a feed without analysing it")
@@ -286,21 +278,25 @@ def build_parser() -> argparse.ArgumentParser:
     convert_parser.add_argument("source", choices=SUPPORTED_SOURCES, help="export format")
     convert_parser.add_argument("input", help="path to the export JSON, or '-' for stdin")
     convert_parser.add_argument("--output", "-o", metavar="PATH", help="write the feed here")
+    convert_parser.add_argument("--report", metavar="PATH", help="write the conversion report here")
     convert_parser.add_argument(
-        "--report", metavar="PATH", help="write the conversion report here"
+        "--quiet", "-q", action="store_true", help="no status line on stderr"
     )
-    convert_parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
 
     comp = sub.add_parser("completions", help="print a shell completion script")
     comp.add_argument("shell", choices=("bash", "zsh", "fish"), help="target shell")
 
     init = sub.add_parser("init", help="write a starter posture feed you can fill in")
     init.add_argument(
-        "--output", "-o", metavar="PATH", default="posture.json",
+        "--output",
+        "-o",
+        metavar="PATH",
+        default="posture.json",
         help="where to write the feed (default: posture.json)",
     )
     init.add_argument(
-        "--force", action="store_true",
+        "--force",
+        action="store_true",
         help="overwrite the output file if it already exists",
     )
     init.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
@@ -326,9 +322,7 @@ def _add_analysis_args(parser: argparse.ArgumentParser) -> None:
         help="sensitive resource or privileged group (repeatable; default: feed's sensitive set)",
     )
     parser.add_argument("--profile", metavar="FILE", help="scoring profile JSON")
-    parser.add_argument(
-        "--strict", action="store_true", help="treat feed warnings as errors"
-    )
+    parser.add_argument("--strict", action="store_true", help="treat feed warnings as errors")
     parser.add_argument("--max-depth", type=int, metavar="N", help="maximum path length")
     parser.add_argument(
         "--max-paths", type=int, metavar="N", help="maximum paths kept per start identity"
@@ -363,9 +357,7 @@ def _add_output_args(parser: argparse.ArgumentParser) -> None:
     _add_limited_output_args(parser, FORMATS)
 
 
-def _add_limited_output_args(
-    parser: argparse.ArgumentParser, formats: Sequence[str]
-) -> None:
+def _add_limited_output_args(parser: argparse.ArgumentParser, formats: Sequence[str]) -> None:
     parser.add_argument(
         "--format",
         "-f",
@@ -466,9 +458,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         validation=validation,
         strict=args.strict,
     )
-    outcome = (
-        apply_waivers(analysis.findings.flat(), waivers) if waivers is not None else None
-    )
+    outcome = apply_waivers(analysis.findings.flat(), waivers) if waivers is not None else None
     code = _report(analysis, args, outcome)
     # Baseline comparison: new findings not present in the baseline fail the gate.
     baseline_path = getattr(args, "baseline", None)
@@ -493,6 +483,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 for item in bfindings:
                     if isinstance(item, dict) and "id" in item:
                         baseline_ids.add(item["id"])
+            else:
+                print(
+                    "error: invalid baseline: 'findings' must be a list or object",
+                    file=sys.stderr,
+                )
+                return EXIT_USAGE
         else:
             # Posture feed: analyze it to derive finding ids.
             try:
@@ -514,9 +510,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         new_ids = current_ids - baseline_ids
         if new_ids:
             print(
-                "baseline: {} new finding(s): {}".format(
-                    len(new_ids), ", ".join(sorted(new_ids))
-                ),
+                "baseline: {} new finding(s): {}".format(len(new_ids), ", ".join(sorted(new_ids))),
                 file=sys.stderr,
             )
             code = EXIT_FINDINGS
@@ -559,6 +553,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     targets = resolve_targets(graph, args.targets)
     # Assumed-breach entry points override the default start set.
     from .findings import resolve_assumed_breach
+
     breach = resolve_assumed_breach(graph, getattr(args, "assume_breach", None) or [])
     if breach:
         starts = breach
@@ -619,10 +614,7 @@ def _apply_plan(
         )
 
     verify_graph = MobilityGraph(patched, profile)
-    actual = sum(
-        len(result.paths)
-        for result in verify_graph.all_paths(starts, targets).values()
-    )
+    actual = sum(len(result.paths) for result in verify_graph.all_paths(starts, targets).values())
     if actual != plan.remaining_paths:
         print(
             "plan verification failed: predicted {} residual path(s), the patched "
@@ -669,7 +661,9 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         if target.parent and not target.parent.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("w", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(simulation.patched_feed.to_dict(), indent=2, sort_keys=True) + "\n")
+            handle.write(
+                json.dumps(simulation.patched_feed.to_dict(), indent=2, sort_keys=True) + "\n"
+            )
         if not args.quiet:
             print("wrote {}".format(target), file=sys.stderr)
     if simulation.rejected:
@@ -709,6 +703,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
             dossiers.append(dossier)
         if fmt == "json":
             import json as _json
+
             text = _json.dumps([d for d in dossiers], indent=2, default=str)
         else:
             text = "\n".join(render_explain(d, fmt) for d in dossiers)
@@ -782,9 +777,7 @@ def _cmd_waivers(args: argparse.Namespace) -> int:
         )
     else:
         lines = ["file    : {}".format(args.file)]
-        lines.append(
-            "result  : {} waiver(s), {} expired".format(len(rows), len(expired))
-        )
+        lines.append("result  : {} waiver(s), {} expired".format(len(rows), len(expired)))
         for row in rows:
             status = "EXPIRED" if row["expired"] else "ok"
             if not row["expired"] and row["days_left"] is not None:
@@ -817,9 +810,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             )
         )
         lines.append(
-            "result  : {} error(s), {} warning(s)".format(
-                len(result.errors), len(result.warnings)
-            )
+            "result  : {} error(s), {} warning(s)".format(len(result.errors), len(result.warnings))
         )
         for issue in result.issues:
             lines.append("  [{:<7}] {:<22} {}".format(issue.severity, issue.code, issue.message))
@@ -840,16 +831,17 @@ def _cmd_stats(args: argparse.Namespace) -> int:
 
     lines = ["feed      : {}".format(feed.source or "<memory>")]
     lines.append(
-        "inventory : accounts={accounts} hosts={hosts} groups={groups} "
-        "shares={shares}".format(**feed.counts())
+        "inventory : accounts={accounts} hosts={hosts} groups={groups} shares={shares}".format(
+            **feed.counts()
+        )
     )
     lines.append("edges     : {}".format(stats["edges"]))
     for name, count in stats["edges_by_type"].items():
         lines.append("  {:<22} {}".format(name, count))
     if stats["isolated_nodes"]:
-        lines.append("isolated  : {} node(s) with no relationship".format(
-            len(stats["isolated_nodes"])
-        ))
+        lines.append(
+            "isolated  : {} node(s) with no relationship".format(len(stats["isolated_nodes"]))
+        )
         for node in stats["isolated_nodes"][:10]:
             lines.append("  {}".format(node))
     _write_output("\n".join(lines) + "\n", None, True)
@@ -865,7 +857,7 @@ def _cmd_profile(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-STARTER_FEED = '''{
+STARTER_FEED = """{
   "_comment": "Starter posture feed. Replace the fictional objects below with your own export.",
   "metadata": {
     "organization": "Example Corp",
@@ -888,7 +880,7 @@ STARTER_FEED = '''{
      "allowed_accounts": ["u-example"], "permissions": "read", "sensitive": true}
   ]
 }
-'''
+"""
 
 
 def _cmd_convert(args: argparse.Namespace) -> int:
@@ -944,8 +936,8 @@ def _cmd_completions(args: argparse.Namespace) -> int:
     if args.shell == "bash":
         script = (
             "_apf() {\n"
-            "    local cur=\"${COMP_WORDS[COMP_CWORD]}\"\n"
-            "    COMPREPLY=( $(compgen -W \"" + commands + "\" -- \"$cur\") )\n"
+            '    local cur="${COMP_WORDS[COMP_CWORD]}"\n'
+            '    COMPREPLY=( $(compgen -W "' + commands + '" -- "$cur") )\n'
             "} \n"
             "complete -F _apf apf\n"
         )
@@ -961,7 +953,7 @@ def _cmd_completions(args: argparse.Namespace) -> int:
             "compdef _apf apf\n"
         )
     else:
-        script = "complete -c apf -f -a \"" + commands + "\"\n"
+        script = 'complete -c apf -f -a "' + commands + '"\n'
     _write_output(script, None, True)
     return EXIT_OK
 
@@ -1046,9 +1038,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         issues = getattr(exc, "issues", None)
         if issues is not None:
             for issue in getattr(issues, "errors", [])[:20]:
-                print("  [{:<7}] {:<22} {}".format(
-                    issue.severity, issue.code, issue.message
-                ), file=sys.stderr)
+                print(
+                    "  [{:<7}] {:<22} {}".format(issue.severity, issue.code, issue.message),
+                    file=sys.stderr,
+                )
         return EXIT_USAGE
     except ProfileError as exc:
         print("profile error: {}".format(exc), file=sys.stderr)

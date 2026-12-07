@@ -140,10 +140,8 @@ def disable_service(feed: Dict[str, Any], host_id: str, service: str) -> Change:
         # of leaving an edge to a host with no way in.
         host["reachable_via"] = []
         host["reachable_accounts"] = []
-        detail = (
-            "{} was the last modelled service; reachability cleared for this host".format(
-                service.upper()
-            )
+        detail = "{} was the last modelled service; reachability cleared for this host".format(
+            service.upper()
         )
     return Change(
         kind="disable_service",
@@ -163,9 +161,7 @@ def remove_membership(feed: Dict[str, Any], account_id: str, group_id: str) -> C
     remaining = [m for m in members if str(m).lower() != member["id"].lower()]
     before = len(members) - len(remaining)
     if not before:
-        raise PatchError(
-            "{} is not a direct member of {}".format(member["id"], group["id"])
-        )
+        raise PatchError("{} is not a direct member of {}".format(member["id"], group["id"]))
     group["members"] = remaining
     return Change(
         kind="remove_membership",
@@ -189,9 +185,7 @@ def remove_share_access(feed: Dict[str, Any], principal_id: str, share_id: str) 
     entries = share.get(field_name) or []
     remaining = [e for e in entries if str(e).lower() != principal["id"].lower()]
     if len(remaining) == len(entries):
-        raise PatchError(
-            "{} has no direct access to {}".format(principal["id"], share["id"])
-        )
+        raise PatchError("{} has no direct access to {}".format(principal["id"], share["id"]))
     share[field_name] = remaining
     return Change(
         kind="remove_share_access",
@@ -210,9 +204,7 @@ def remove_edge(feed: Dict[str, Any], spec: str) -> Change:
     """
     raw = spec.strip()
     if ":" not in raw or "->" not in raw:
-        raise PatchError(
-            "edge spec must look like type:source->destination, got {!r}".format(spec)
-        )
+        raise PatchError("edge spec must look like type:source->destination, got {!r}".format(spec))
     edge_type, rest = raw.split(":", 1)
     source, _, destination = rest.partition("->")
     edge_type = edge_type.strip().lower()
@@ -269,7 +261,10 @@ def remove_edge(feed: Dict[str, Any], spec: str) -> Change:
                 if isinstance(g, str) and g.lower() == source.lower():
                     removed = True
                     continue
-                if isinstance(g, dict) and str(g.get("principal", "")).lower() == source.lower():
+                if isinstance(g, dict) and any(
+                    str(g.get(key, "")).lower() == source.lower()
+                    for key in ("principal", "src", "account", "id")
+                ):
                     removed = True
                     continue
                 new_grants.append(g)
@@ -366,9 +361,7 @@ def apply_patches(
     for spec in remove_edges:
         attempt(remove_edge, spec)
 
-    patched = Feed.from_dict(
-        payload, source=(feed.source or "<memory>") + " (simulated)"
-    )
+    patched = Feed.from_dict(payload, source=(feed.source or "<memory>") + " (simulated)")
     patched.metadata = dict(feed.metadata)
     patched.metadata["simulation"] = {
         "changes": [change.to_dict() for change in changes if change.applied]
@@ -379,8 +372,7 @@ def apply_patches(
     validation = validate_feed(patched)
     if not validation.ok:
         raise FeedError(
-            "the simulated feed is invalid; the change would not produce a "
-            "representative posture",
+            "the simulated feed is invalid; the change would not produce a representative posture",
             issues=validation,
         )
     return patched, changes

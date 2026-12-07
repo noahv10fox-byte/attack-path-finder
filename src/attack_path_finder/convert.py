@@ -116,31 +116,63 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
             groups.append({"id": nid, "name": name, "is_high_privilege": False, "members": []})
             id_kind[nid] = "group"
         else:
-            accounts.append({"id": nid, "name": name, "type": "domain_user", "tier": 2, "mfa": False})
+            accounts.append(
+                {"id": nid, "name": name, "type": "domain_user", "tier": 2, "mfa": False}
+            )
             id_kind[nid] = "account"
 
-    acl_pending: List[Tuple[str, str, str]] = []
+    ACL_KINDS = {
+        "genericall",
+        "generic_all",
+        "genericwrite",
+        "generic_write",
+        "writedacl",
+        "write_dacl",
+        "writeowner",
+        "write_owner",
+        "forcechangepassword",
+        "force_change_password",
+        "dcsync",
+        "getchanges",
+        "getchangesall",
+    }
+    acl_pending: List[Tuple[str, str, str, str]] = []
     for edge in edges:
         if not isinstance(edge, dict):
             continue
-        kind = str(edge.get("Kind") or edge.get("kind") or edge.get("type") or "").lower()
+        kind_raw = str(edge.get("Kind") or edge.get("kind") or edge.get("type") or "")
+        kind = kind_raw.lower()
         src_raw = edge.get("StartNode") or edge.get("source") or edge.get("src") or edge.get("from")
         dst_raw = edge.get("EndNode") or edge.get("target") or edge.get("dst") or edge.get("to")
         src = _node_id(src_raw) if not isinstance(src_raw, str) else src_raw
         dst = _node_id(dst_raw) if not isinstance(dst_raw, str) else dst_raw
-        if not src or not dst or src not in id_kind or dst not in id_kind:
+        if not src or not dst:
+            continue
+        if src not in id_kind or dst not in id_kind:
+            if kind in ACL_KINDS:
+                report.dropped.append(
+                    "acl edge with unknown endpoint: {} -> {} ({})".format(src, dst, kind_raw)
+                )
             continue
         if kind in ("memberof", "member_of", "members") and id_kind.get(dst) == "group":
             group = next((g for g in groups if g["id"] == dst), None)
             if group is not None and src not in group["members"]:
                 group["members"].append(src)
-        elif kind in ("adminto", "admin_to", "localadmin") and id_kind.get(src) == "account" and id_kind.get(dst) == "host":
+        elif (
+            kind in ("adminto", "admin_to", "localadmin")
+            and id_kind.get(src) == "account"
+            and id_kind.get(dst) == "host"
+        ):
             host = next((h for h in hosts if h["id"] == dst), None)
             if host is not None:
                 host.setdefault("local_admin_accounts", [])
                 if src not in host["local_admin_accounts"]:
                     host["local_admin_accounts"].append(src)
-        elif kind in ("canrdp", "can_rdp") and id_kind.get(src) == "account" and id_kind.get(dst) == "host":
+        elif (
+            kind in ("canrdp", "can_rdp")
+            and id_kind.get(src) == "account"
+            and id_kind.get(dst) == "host"
+        ):
             host = next((h for h in hosts if h["id"] == dst), None)
             if host is not None:
                 host.setdefault("reachable_accounts", [])
@@ -149,7 +181,11 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
                 host.setdefault("reachable_via", [])
                 if "rdp" not in host["reachable_via"]:
                     host["reachable_via"].append("rdp")
-        elif kind in ("cansmb", "can_smb", "executeDCOM", "execute_dcom") and id_kind.get(src) == "account" and id_kind.get(dst) == "host":
+        elif (
+            kind in ("cansmb", "can_smb", "executeDCOM", "execute_dcom")
+            and id_kind.get(src) == "account"
+            and id_kind.get(dst) == "host"
+        ):
             host = next((h for h in hosts if h["id"] == dst), None)
             if host is not None:
                 host.setdefault("reachable_accounts", [])
@@ -158,23 +194,42 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
                 host.setdefault("reachable_via", [])
                 if "smb" not in host["reachable_via"]:
                     host["reachable_via"].append("smb")
-        elif kind in ("genericall", "generic_all", "writedacl", "write_dacl", "writeowner",
-                      "write_owner", "forcechangepassword", "force_change_password",
-                      "dcsync", "getchanges", "getchangesall"):
+        elif kind in (
+            "genericall",
+            "generic_all",
+            "genericwrite",
+            "generic_write",
+            "writedacl",
+            "write_dacl",
+            "writeowner",
+            "write_owner",
+            "forcechangepassword",
+            "force_change_password",
+            "dcsync",
+            "getchanges",
+            "getchangesall",
+        ):
             # Modelled as a first-class acl_control edge instead of being dropped.
-            acl_pending.append((kind, src, dst))
+            acl_pending.append((kind, src, dst, kind_raw))
+        else:
+            report.dropped.append("unmapped edge: {} -> {} ({})".format(src, dst, kind_raw))
 
     # Apply deferred ACL/control grants onto the controlled entities.
     all_entities = accounts + hosts + groups + shares
     by_id = {e.get("id"): e for e in all_entities if isinstance(e.get("id"), str)}
     acl_count = 0
-    for kind, src, dst in acl_pending:
+    for kind, src, dst, kind_raw in acl_pending:
         target = by_id.get(dst)
         if target is None:
+            report.dropped.append(
+                "acl edge with unknown endpoint: {} -> {} ({})".format(src, dst, kind_raw)
+            )
             continue
         target.setdefault("controlled_by", [])
         if not any(
-            isinstance(g, dict) and g.get("principal") == src and g.get("permission") == kind
+            isinstance(g, dict)
+            and g.get("principal") == src
+            and g.get("permission") == kind
             or (isinstance(g, str) and g == src)
             for g in target["controlled_by"]
         ):
@@ -195,8 +250,8 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
     )
     if acl_count:
         report.notes.append(
-            "BloodHound ACL edges (GenericAll, WriteDacl, WriteOwner, ForceChangePassword, "
-            "DCSync, ...) are now modelled as first-class 'acl_control' edges."
+            "BloodHound ACL edges (GenericAll, GenericWrite, WriteDacl, WriteOwner, "
+            "ForceChangePassword, DCSync, ...) are now modelled as first-class 'acl_control' edges."
         )
 
     feed = Feed(
