@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
 from ._version import __version__
 from .feed import Feed, ValidationResult, validate_feed
-from .findings import build_findings, resolve_starts, resolve_targets
+from .findings import (
+    build_findings,
+    resolve_assumed_breach,
+    resolve_crown_jewels,
+    resolve_starts,
+    resolve_targets,
+)
 from .graph import MobilityGraph, PathResult
 from .scoring import ScoringProfile
 
@@ -23,6 +29,8 @@ class Analysis:
     starts: List[str]
     targets: List[str]
     path_results: Dict[str, PathResult]
+    crown_jewels: List[str] = field(default_factory=list)
+    assumed_breach: List[str] = field(default_factory=list)
     version: str = __version__
 
     @property
@@ -52,6 +60,8 @@ class Analysis:
             "scope": {
                 "starts": self.starts,
                 "targets": sorted(self.targets),
+                "crown_jewels": sorted(self.crown_jewels),
+                "assumed_breach": list(self.assumed_breach),
             },
             "validation": self.validation.to_dict(),
             "summary": {
@@ -73,6 +83,8 @@ def analyze(
     *,
     starts: Optional[Sequence[str]] = None,
     targets: Optional[Sequence[str]] = None,
+    crown_jewels: Optional[Sequence[str]] = None,
+    assumed_breach: Optional[Sequence[str]] = None,
     validation: Optional[ValidationResult] = None,
     strict: bool = False,
     version: str = __version__,
@@ -88,13 +100,19 @@ def analyze(
 
     graph = MobilityGraph(feed, profile)
     resolved_targets = resolve_targets(graph, targets)
-    resolved_starts = resolve_starts(graph, starts)
+    breach_starts = resolve_assumed_breach(graph, assumed_breach)
+    if breach_starts:
+        resolved_starts = breach_starts
+    else:
+        resolved_starts = resolve_starts(graph, starts)
+    resolved_crown = resolve_crown_jewels(graph, crown_jewels)
     path_results = graph.all_paths(resolved_starts, resolved_targets)
     findings = build_findings(
         graph,
         profile,
         resolved_starts,
         sorted(resolved_targets),
+        crown_jewels=sorted(resolved_crown),
         path_results=path_results,
     )
 
@@ -105,6 +123,8 @@ def analyze(
         validation=result,
         starts=resolved_starts,
         targets=sorted(resolved_targets),
+        crown_jewels=sorted(resolved_crown),
+        assumed_breach=list(breach_starts or (assumed_breach or [])),
         path_results=path_results,
         version=version,
     )

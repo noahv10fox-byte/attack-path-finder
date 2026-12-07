@@ -62,7 +62,7 @@ def example_feed():
 
 
 def test_formats_are_advertised():
-    assert FORMATS == ("dot", "mermaid", "json")
+    assert FORMATS == ("dot", "mermaid", "json", "html")
 
 
 def test_dot_shape(graph):

@@ -339,6 +339,24 @@ def _add_analysis_args(parser: argparse.ArgumentParser) -> None:
         metavar="N",
         help="global node-expansion budget for path search",
     )
+    parser.add_argument(
+        "--crown-jewel",
+        "--crown-jewels",
+        dest="crown_jewels",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="mark a host/share/group/account as a crown jewel (repeatable)",
+    )
+    parser.add_argument(
+        "--assume-breach",
+        "--breach",
+        dest="assume_breach",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="model an assumed-breach scenario starting from this identity or host (repeatable)",
+    )
 
 
 def _add_output_args(parser: argparse.ArgumentParser) -> None:
@@ -443,6 +461,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         profile,
         starts=args.start,
         targets=args.targets,
+        crown_jewels=getattr(args, "crown_jewels", None) or [],
+        assumed_breach=getattr(args, "assume_breach", None) or [],
         validation=validation,
         strict=args.strict,
     )
@@ -497,6 +517,8 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         profile,
         starts=args.start,
         targets=args.targets,
+        crown_jewels=getattr(args, "crown_jewels", None) or [],
+        assumed_breach=getattr(args, "assume_breach", None) or [],
         strict=args.strict,
         validation=validation,
     )
@@ -515,6 +537,11 @@ def _cmd_plan(args: argparse.Namespace) -> int:
 
     starts = resolve_starts(graph, args.start)
     targets = resolve_targets(graph, args.targets)
+    # Assumed-breach entry points override the default start set.
+    from .findings import resolve_assumed_breach
+    breach = resolve_assumed_breach(graph, getattr(args, "assume_breach", None) or [])
+    if breach:
+        starts = breach
     results = graph.all_paths(starts, targets)
     plan = build_plan(
         graph,

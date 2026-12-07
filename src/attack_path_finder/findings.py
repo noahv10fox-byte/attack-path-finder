@@ -59,7 +59,7 @@ def default_targets(graph: MobilityGraph) -> Set[str]:
     """Sensitive resources and privileged groups worth reaching."""
     targets: Set[str] = set()
     for share_id, share in graph.shares.items():
-        if share.get("sensitive"):
+        if share.get("sensitive") or share.get("crown_jewel"):
             targets.add(share_id)
     for host_id, host in graph.hosts.items():
         if host.get("sensitive") or host.get("crown_jewel"):
@@ -104,6 +104,89 @@ def resolve_targets(graph: MobilityGraph, targets: Optional[Sequence[str]]) -> S
 def resolve_starts(graph: MobilityGraph, starts: Optional[Sequence[str]]) -> List[str]:
     """Canonical start ids, defaulting to every interactive identity."""
     return resolve_ids(graph, KIND_ACCOUNT, starts or []) or default_starts(graph)
+
+
+def resolve_assumed_breach(graph: MobilityGraph,
+                           raw: Optional[Sequence[str]]) -> List[str]:
+    """Resolve assumed-breach entry points to canonical start identities.
+
+    Accepts account ids directly. Host ids expand to the accounts that can
+    reach them (local admins / reachable accounts) because controlling a host
+    means controlling the identities that already have access to it; if none
+    are known, the host itself is not a valid traversal start so it is
+    skipped with no error (the caller can validate separately).
+    """
+    if not raw:
+        return []
+    starts: List[str] = []
+    seen: Set[str] = set()
+
+    def _add(account_id: str) -> None:
+        if account_id not in seen:
+            seen.add(account_id)
+            starts.append(account_id)
+
+    for item in raw:
+        account = graph.resolve(KIND_ACCOUNT, item)
+        if account is not None:
+            _add(account)
+            continue
+        host = graph.resolve(KIND_HOST, item)
+        if host is not None:
+            host_obj = graph.hosts.get(host, {})
+            for raw_acct in host_obj.get("local_admin_accounts") or []:
+                acct = graph.resolve(KIND_ACCOUNT, raw_acct)
+                if acct is not None:
+                    _add(acct)
+            for raw_acct in host_obj.get("reachable_accounts") or []:
+                acct = graph.resolve(KIND_ACCOUNT, raw_acct)
+                if acct is not None:
+                    _add(acct)
+            continue
+        # group/share as breach point: expand to member/allowed accounts
+        group = graph.resolve(KIND_GROUP, item)
+        if group is not None:
+            group_obj = graph.groups.get(group, {})
+            for raw_member in group_obj.get("members") or []:
+                acct = graph.resolve(KIND_ACCOUNT, raw_member)
+                if acct is not None:
+                    _add(acct)
+            continue
+        # unknown ids are ignored here; validation happens at feed/CLI level
+    return starts
+
+
+def resolve_crown_jewels(graph: MobilityGraph,
+                         raw: Optional[Sequence[str]]) -> Set[str]:
+    """Canonical crown-jewel node ids (hosts, shares, groups, accounts).
+
+    Falls back to the feed's own ``crown_jewel``-tagged entities when no
+    explicit list is given, so a feed can declare its own crown jewels without
+    CLI help.
+    """
+    resolved: Set[str] = set()
+    for item in raw or []:
+        for kind in (KIND_HOST, KIND_SHARE, KIND_GROUP, KIND_ACCOUNT):
+            canonical = graph.resolve(kind, item)
+            if canonical is not None:
+                resolved.add(canonical)
+                break
+    if resolved:
+        return resolved
+    # Fall back to feed-declared crown jewels.
+    for host_id, host in graph.hosts.items():
+        if host.get("crown_jewel"):
+            resolved.add(host_id)
+    for share_id, share in graph.shares.items():
+        if share.get("crown_jewel"):
+            resolved.add(share_id)
+    for group_id, group in graph.groups.items():
+        if group.get("crown_jewel"):
+            resolved.add(group_id)
+    for account_id, account in graph.accounts.items():
+        if account.get("crown_jewel"):
+            resolved.add(account_id)
+    return resolved
 
 
 def _account_controls(graph: MobilityGraph, account_id: str,
@@ -418,6 +501,70 @@ def sensitive_reachability(graph: MobilityGraph, profile: ScoringProfile,
     return findings
 
 
+def crown_jewel_reachability(graph: MobilityGraph, profile: ScoringProfile,
+                              crown_jewels: Set[str],
+                              reach: Optional[Dict[str, Dict[str, int]]] = None) -> List[Finding]:
+    """Which identities can reach a crown-jewel asset, and how exposed it is.
+
+    Crown jewels are the assets whose compromise hurts most. Reaching one is a
+    finding on its own, regardless of how many other resources are reachable,
+    and the score is boosted so it surfaces above generic sensitive-resource
+    reachability.
+    """
+    if not crown_jewels:
+        return []
+    reach = reach if reach is not None else _reach_map(graph, crown_jewels)
+    findings: List[Finding] = []
+    for target in sorted(crown_jewels):
+        reachers = reach.get(target) or {}
+        if not reachers:
+            continue
+        ordered = sorted(reachers, key=lambda a: (-graph.score(a).score, a))
+        best = max((graph.score(a).score for a in ordered), default=0.0)
+        # A single legitimate owner is not a finding; broad or privileged access is.
+        if len(ordered) < 2 and best < float(profile.thresholds["account_finding"]):
+            continue
+        score = min(10.0, 5.0 + 0.6 * (len(ordered) - 1) + 0.5 * best)
+        kind = graph.kind_of(target)
+        if kind == KIND_GROUP:
+            controls = [CONTROLS["GROUP_CLEANUP"], CONTROLS["LEAST_PRIVILEGE"]]
+        elif kind == KIND_HOST:
+            controls = [CONTROLS["SEGMENTATION"], CONTROLS["TIER0"]]
+        else:
+            controls = [CONTROLS["ACL"], CONTROLS["SEGMENTATION"]]
+        findings.append(
+            Finding(
+                category="crown_jewel_reachability",
+                target=target,
+                subject=graph.label(target),
+                risk_level=level_for_score(profile, score),
+                score=round(score, 2),
+                summary="{} can reach crown jewel {}".format(
+                    _plural(len(ordered), "identity", "identities"), graph.label(target)
+                ),
+                reasons=[
+                    "reachable by {}".format(_plural(len(ordered), "account")),
+                    "highest-scoring reacher: {} ({}/10)".format(
+                        graph.label(ordered[0]), round(graph.score(ordered[0]).score, 1)
+                    )
+                    if ordered
+                    else "",
+                ],
+                controls=controls,
+                evidence={
+                    "reachable_accounts": ordered[:MAX_EVIDENCE_ACCOUNTS],
+                    "reachable_count": len(ordered),
+                    "productive": [
+                        {"account": account, "hops": reachers[account]}
+                        for account in ordered[:MAX_EVIDENCE_ACCOUNTS]
+                    ],
+                    "crown_jewel": True,
+                },
+            )
+        )
+    return findings
+
+
 def blast_radius(graph: MobilityGraph, profile: ScoringProfile, targets: Set[str],
                  reach: Optional[Dict[str, Dict[str, int]]] = None) -> List[Finding]:
     """Identities from which several sensitive resources are reachable."""
@@ -570,13 +717,16 @@ def choke_points(graph: MobilityGraph, profile: ScoringProfile,
 def build_findings(graph: MobilityGraph, profile: Optional[ScoringProfile] = None,
                    starts: Optional[Sequence[str]] = None,
                    targets: Optional[Sequence[str]] = None,
+                   crown_jewels: Optional[Sequence[str]] = None,
                    path_results: Optional[Mapping[str, Any]] = None) -> FindingSet:
     """Every finding category for one graph."""
     profile = profile or graph.profile
     resolved_targets = resolve_targets(graph, targets)
     resolved_starts = resolve_starts(graph, starts)
+    resolved_crown = resolve_crown_jewels(graph, crown_jewels)
 
     reach = _reach_map(graph, resolved_targets)
+    crown_reach = _reach_map(graph, resolved_crown) if resolved_crown else {}
 
     findings = FindingSet()
     findings.extend(excessive_privilege(graph, profile))
@@ -584,6 +734,7 @@ def build_findings(graph: MobilityGraph, profile: Optional[ScoringProfile] = Non
     findings.extend(host_posture(graph, profile))
     findings.extend(tier_violations(graph, profile))
     findings.extend(sensitive_reachability(graph, profile, resolved_targets, reach))
+    findings.extend(crown_jewel_reachability(graph, profile, resolved_crown, crown_reach))
     findings.extend(blast_radius(graph, profile, resolved_targets, reach))
     findings.extend(
         attack_paths(graph, profile, resolved_starts, resolved_targets, path_results)

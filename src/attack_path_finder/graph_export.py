@@ -247,7 +247,7 @@ def to_mermaid(
     return "\n".join(lines) + "\n"
 
 
-FORMATS = ("dot", "mermaid", "json")
+FORMATS = ("dot", "mermaid", "json", "html")
 
 _RENDERERS = {"dot": to_dot, "mermaid": to_mermaid}
 
@@ -267,6 +267,12 @@ def render(
             to_json(graph, focus=focus, depth=depth, max_nodes=max_nodes),
             indent=2,
             ensure_ascii=False,
+        )
+    if fmt == "html":
+        from .graph_html import render_interactive
+
+        return render_interactive(
+            graph, focus=focus, depth=depth, max_nodes=max_nodes
         )
     renderer = _RENDERERS.get(fmt, to_dot)
     return renderer(graph, focus=focus, depth=depth, max_nodes=max_nodes)

@@ -2,6 +2,22 @@
 
 All notable changes are recorded here.
 
+## [1.5.0] — 2026-12-07
+
+### Added
+
+* **Interactive graph visualization** (`apf graph --format html`): self-contained HTML
+  with SVG + vanilla JS pan/zoom and click-to-highlight neighbourhood. No external
+  assets, works offline.
+* **Crown jewels**: tag hosts/shares/groups/accounts as crown jewels (feed field
+  `crown_jewel: true` or `--crown-jewel ID`); new finding category
+  `crown_jewel_reachability` reports identities reaching them with boosted score.
+* **Assumed-breach scenario modeling**: `--assume-breach ID` (repeatable) models
+  a scenario starting from compromised identities/hosts and overrides the start
+  set; scope recorded in analysis output.
+* New flags `--crown-jewel`/`--crown-jewels` and `--assume-breach`/`--breach` on
+  `run`, `diff`, `plan`, `simulate`, `explain`.
+
 ## [1.4.3] — 2026-12-07
 
 ### Fixed
