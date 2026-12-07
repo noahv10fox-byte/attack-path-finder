@@ -16,14 +16,14 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, List, Optional, Sequence
 
 from ._version import __version__
 from .analysis import analyze
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
 from .explain import explain
-from .feed import load_feed, validate_feed
+from .feed import Feed, load_feed, validate_feed
 from .findings import resolve_starts, resolve_targets
 from .graph import MobilityGraph
 from .plan import DEFAULT_MAX_STEPS, build_plan
@@ -36,7 +36,13 @@ from .report import (
     render_simulation,
 )
 from .scoring import DEFAULT_PROFILE, RISK_LEVELS, ScoringProfile
-from .simulate import PatchError, simulate
+from .simulate import PatchError, apply_patches, simulate
+from .waivers import (
+    apply_waivers,
+    describe,
+    load_waivers,
+    worst_active,
+)
 
 EXIT_OK = 0
 EXIT_FINDINGS = 1
@@ -71,6 +77,14 @@ def build_parser() -> argparse.ArgumentParser:
         default="none",
         help="exit 1 when a finding at or above this level exists (default: none)",
     )
+    run.add_argument(
+        "--suppress",
+        metavar="FILE",
+        help=(
+            "dated risk-acceptance waivers (JSON); live waivers are annotated and "
+            "excluded from --fail-on, expired ones are not"
+        ),
+    )
 
     diff = sub.add_parser("diff", help="compare two posture feeds")
     diff.add_argument("before", help="earlier posture feed")
@@ -95,6 +109,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_STEPS,
         metavar="N",
         help="maximum number of changes in the plan (default: {})".format(DEFAULT_MAX_STEPS),
+    )
+    plan.add_argument(
+        "--apply",
+        metavar="PATH",
+        help=(
+            "write the feed with every step applied, then verify the result "
+            "closes what the plan predicted"
+        ),
     )
     plan.add_argument(
         "--fail-if-residual",
@@ -161,6 +183,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     explain_parser.add_argument("--profile", metavar="FILE", help="scoring profile JSON")
     _add_limited_output_args(explain_parser, ("text", "json", "markdown"))
+
+    waiver_parser = sub.add_parser(
+        "waivers", help="validate a risk-acceptance file and show what has expired"
+    )
+    waiver_parser.add_argument("file", help="waiver JSON file")
+    waiver_parser.add_argument(
+        "--format",
+        "-f",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    waiver_parser.add_argument("--output", "-o", metavar="PATH", help="write the report here")
+    waiver_parser.add_argument(
+        "--quiet", "-q", action="store_true", help="no status line on stderr"
+    )
+    waiver_parser.add_argument(
+        "--fail-on-expired",
+        action="store_true",
+        help="exit 1 when any waiver has passed its expiry date",
+    )
 
     validate = sub.add_parser("validate", help="check a feed without analysing it")
     validate.add_argument("feed", help="posture feed JSON, or '-' for stdin")
@@ -246,6 +289,8 @@ def _resolve_format(args: argparse.Namespace) -> str:
             return "markdown"
         if suffix == ".sarif":
             return "sarif"
+        if suffix in (".html", ".htm"):
+            return "html"
     return "text"
 
 
@@ -283,21 +328,29 @@ def _fail_threshold(level: str) -> Optional[int]:
     return RISK_LEVELS.index(level)
 
 
-def _report(analysis: Any, args: argparse.Namespace) -> int:
-    text = render_analysis(analysis, _resolve_format(args))
+def _report(analysis: Any, args: argparse.Namespace, waivers: Any = None) -> int:
+    text = render_analysis(analysis, _resolve_format(args), waivers)
     _write_output(text, getattr(args, "output", None), bool(getattr(args, "quiet", False)))
     threshold = _fail_threshold(getattr(args, "fail_on", "none"))
     if threshold is None:
         return EXIT_OK
-    worst = analysis.findings.worst()
+    # A gate fails on what is still *active*: a live waiver is an accepted risk,
+    # an expired one is not, which is the whole point of dating an exception.
+    worst = worst_active(analysis.findings.flat(), waivers)
     if worst is not None and RISK_LEVELS.index(worst) >= threshold:
         return EXIT_FINDINGS
     return EXIT_OK
 
 
+def _load_waivers_arg(args: argparse.Namespace) -> Any:
+    path = getattr(args, "suppress", None)
+    return load_waivers(path) if path else None
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     feed = load_feed(args.feed)
     profile = _load_profile(args)
+    waivers = _load_waivers_arg(args)
     validation = validate_feed(feed, strict=args.strict)
     analysis = analyze(
         feed,
@@ -307,7 +360,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         validation=validation,
         strict=args.strict,
     )
-    return _report(analysis, args)
+    outcome = (
+        apply_waivers(analysis.findings.flat(), waivers) if waivers is not None else None
+    )
+    return _report(analysis, args, outcome)
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:
@@ -356,8 +412,84 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         getattr(args, "output", None),
         bool(getattr(args, "quiet", False)),
     )
+
+    if args.apply:
+        code = _apply_plan(args, feed, profile, plan, starts, targets)
+        if code != EXIT_OK:
+            return code
+
     if args.fail_if_residual and plan.remaining_paths:
         return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _apply_plan(
+    args: argparse.Namespace,
+    feed: Feed,
+    profile: ScoringProfile,
+    plan: Any,
+    starts: Sequence[str],
+    targets: Sequence[str],
+) -> int:
+    """Write the patched feed and prove the plan closes what it promised.
+
+    The plan is a prediction over a model; the patched feed is that model run
+    again from scratch. Comparing the two catches a planner regression in the
+    same command that produces the artifact, which is worth the extra analysis.
+    """
+    edges = [edge for step in plan.steps for edge in step.edges]
+    # ``admin_access_share`` is derived from local admin rights on the share's
+    # host: once that right is removed the edge no longer exists, so asking for
+    # it again would be rejected. Apply the cause, not the consequence.
+    stripped_hosts = {
+        edge["dst"] for edge in edges if edge["type"] == "local_admin_on"
+    }
+    specs: List[str] = []
+    for edge in edges:
+        if edge["type"] == "admin_access_share" and edge.get("detail", {}).get(
+            "host"
+        ) in stripped_hosts:
+            continue
+        spec = "{}:{}->{}".format(edge["type"], edge["src"], edge["dst"])
+        if spec not in specs:
+            specs.append(spec)
+
+    patched, changes = apply_patches(feed, remove_edges=specs)
+    target = Path(args.apply)
+    if target.parent and not target.parent.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(patched.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    if not args.quiet:
+        print("wrote {}".format(target), file=sys.stderr)
+
+    rejected = [change for change in changes if not change.applied]
+    for change in rejected:
+        print(
+            "could not apply {} {}: {}".format(change.kind, change.target, change.detail),
+            file=sys.stderr,
+        )
+
+    verify_graph = MobilityGraph(patched, profile)
+    actual = sum(
+        len(result.paths)
+        for result in verify_graph.all_paths(starts, targets).values()
+    )
+    if actual != plan.remaining_paths:
+        print(
+            "plan verification failed: predicted {} residual path(s), the patched "
+            "feed yields {}".format(plan.remaining_paths, actual),
+            file=sys.stderr,
+        )
+        return EXIT_FINDINGS
+    if not args.quiet:
+        print(
+            "verified: patched feed has {} residual path(s)".format(actual),
+            file=sys.stderr,
+        )
+    if rejected:
+        return EXIT_USAGE
     return EXIT_OK
 
 
@@ -424,6 +556,45 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         getattr(args, "output", None),
         bool(getattr(args, "quiet", False)),
     )
+    return EXIT_OK
+
+
+def _cmd_waivers(args: argparse.Namespace) -> int:
+    waivers = load_waivers(args.file)
+    rows = describe(waivers)
+    expired = [row for row in rows if row["expired"]]
+    if args.format == "json":
+        payload = {
+            "file": args.file,
+            "total": len(rows),
+            "expired": len(expired),
+            "waivers": rows,
+        }
+        _write_output(
+            json.dumps(payload, indent=2, ensure_ascii=False),
+            args.output,
+            args.quiet,
+        )
+    else:
+        lines = ["file    : {}".format(args.file)]
+        lines.append(
+            "result  : {} waiver(s), {} expired".format(len(rows), len(expired))
+        )
+        for row in rows:
+            status = "EXPIRED" if row["expired"] else "ok"
+            if not row["expired"] and row["days_left"] is not None:
+                status = "{}d left".format(row["days_left"])
+            lines.append(
+                "  {:<10} {:<34} {:<10} {}".format(
+                    status,
+                    row["id"],
+                    row["expires"] or "never",
+                    row["reason"],
+                )
+            )
+        _write_output("\n".join(lines) + "\n", args.output, args.quiet)
+    if args.fail_on_expired and expired:
+        return EXIT_FINDINGS
     return EXIT_OK
 
 
@@ -495,6 +666,7 @@ _COMMANDS = {
     "plan": _cmd_plan,
     "simulate": _cmd_simulate,
     "explain": _cmd_explain,
+    "waivers": _cmd_waivers,
     "validate": _cmd_validate,
     "stats": _cmd_stats,
     "profile": _cmd_profile,

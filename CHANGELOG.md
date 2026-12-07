@@ -4,6 +4,50 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] — 2026-12-07
+
+Risk acceptance that expires, a report you can hand to someone, and a plan that
+proves itself.
+
+### Added
+
+* **Dated risk acceptance** (`apf run --suppress FILE`): a waiver names an id
+  pattern, a reason (mandatory), an owner, a ticket and an expiry date. Live
+  waivers annotate the report and are excluded from `--fail-on`; **expired ones
+  stop applying**, so the finding is active again and the gate fails again.
+  Unused waivers are reported. No wildcard without a reason, no silent filtering,
+  and the suppressed count is always in the output.
+* **`apf waivers FILE [--fail-on-expired]`** for waiver hygiene in CI.
+* **SARIF suppressions**: suppressed findings are emitted with
+  `suppressions[kind=external, status=accepted, justification=…]`, which GitHub
+  code scanning understands natively, plus `suppressedFindings`, `expiredWaivers`
+  and `unusedWaivers` on the run properties.
+* **`--format html`** for `run` and `diff`: one self-contained file, no
+  JavaScript, no remote assets, every feed-derived value escaped, deterministic
+  output. Summary cards, per-category tables, choke points, waiver table.
+* **`apf plan --apply PATH`** materialises every step into a feed and then
+  re-analyses it to check the prediction: `plan verification failed` if the
+  patched feed does not yield the residual path count the plan promised.
+
+### Fixed
+
+* **Parallel relationships are distinct routes.** Path enumeration keyed on the
+  node sequence, so an ACL grant and a local admin right into the same share
+  collapsed into one path: choke-point coverage claimed to close a route that
+  stayed open, and a plan could report `complete` while a way in remained. Routes
+  are now keyed on the edge sequence (`Path.signature`), and the same node
+  sequence reached by different relationships counts twice — which is the truth.
+* `plan --apply` no longer tries to remove `admin_access_share` edges that the
+  local-admin removal already disposed of, and a `local_admin` step now reports
+  the local admin right itself as the cause alongside its consequences.
+
+### Tests
+
+* 274 tests (was 239): waiver parsing, expiry boundaries, matching precedence,
+  gate behaviour with active and expired waivers, SARIF suppressions, HTML
+  escaping of hostile feed text, determinism, diff HTML, and plan application
+  verified against the patched feed.
+
 ## [1.1.0] — 2026-12-07
 
 From *what is wrong* to *what do I change*. Planning, what-if simulation and

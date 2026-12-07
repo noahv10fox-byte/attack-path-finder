@@ -66,6 +66,18 @@ jobs:
           grep -q "IMPROVED" /tmp/sim.txt
           apf explain examples/posture.json u-admin --format json > /tmp/dossier.json
           grep -q '"risk_level"' /tmp/dossier.json
+          apf plan examples/posture.json --apply /tmp/applied.json --quiet > /dev/null
+          apf run /tmp/applied.json --fail-on none > /dev/null
+          apf run examples/posture.json --format html -o /tmp/report.html
+          grep -q "<!DOCTYPE html>" /tmp/report.html
+          apf run examples/posture.json --suppress examples/waivers.json --format json > /tmp/waived.json
+          python - <<'PY'
+          import json
+          waived = json.load(open("/tmp/waived.json", encoding="utf-8"))
+          assert waived["summary"]["suppressed"] >= 1
+          print("suppressed:", waived["summary"]["suppressed"])
+          PY
+          apf waivers examples/waivers.json
 
   package:
     name: build and install

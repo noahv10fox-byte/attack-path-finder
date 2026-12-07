@@ -107,8 +107,14 @@ class Path:
         return len(self.edges)
 
     @property
-    def signature(self) -> Tuple[str, ...]:
-        return self.nodes
+    def signature(self) -> Tuple[Tuple[str, str, str], ...]:
+        """Identity of the route: the relationships it uses, not just the nodes.
+
+        Two ways into the same share (an ACL grant and a local admin right) are
+        different routes: closing one leaves the other open. Keying on nodes
+        alone would let a plan, a diff or a coverage count treat them as one.
+        """
+        return tuple((edge.type, edge.src, edge.dst) for edge in self.edges)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -542,7 +548,13 @@ class MobilityGraph:
         if start not in self._kind or start in targets or depth_limit < 1:
             return result
 
-        found: Dict[Tuple[str, ...], Path] = {}
+        # Two routes between the same pair are distinct when they use different
+        # relationships: an ACL grant and a local admin right are separate ways
+        # in, and removing one does not remove the other. Keying on the node
+        # sequence alone silently hid the second one — which made a choke point
+        # claim it closed a route it did not, and made a plan unreachable in
+        # practice. The edge sequence is the honest identity of a route.
+        found: Dict[Tuple[Tuple[str, str, str], ...], Path] = {}
         stack: List[Tuple[str, Tuple[str, ...], Tuple[Edge, ...]]] = [
             (start, (start,), ())
         ]
@@ -562,12 +574,12 @@ class MobilityGraph:
                     edges=edges,
                     risk=self._path_risk(nodes, edges),
                 )
-                existing = found.get(nodes)
-                # The same node sequence can be justified by more than one edge
-                # (reachability and local admin, say). Keep the strongest one so
-                # the ranking does not depend on discovery order.
+                signature = tuple((edge.type, edge.src, edge.dst) for edge in edges)
+                existing = found.get(signature)
+                # Identical routes can be discovered twice; keep the stronger
+                # ranking so output never depends on discovery order.
                 if existing is None or candidate.risk > existing.risk:
-                    found[nodes] = candidate
+                    found[signature] = candidate
                 if len(found) >= path_limit:
                     result.truncated = True
                     break
@@ -581,7 +593,12 @@ class MobilityGraph:
 
         result.paths = sorted(
             found.values(),
-            key=lambda p: (-p.risk, p.hops, p.nodes),
+            key=lambda p: (
+                -p.risk,
+                p.hops,
+                p.nodes,
+                tuple((edge.type, edge.src, edge.dst) for edge in p.edges),
+            ),
         )
         return result
 

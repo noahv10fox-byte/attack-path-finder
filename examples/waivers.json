@@ -1,0 +1,18 @@
+{
+  "_comment": "Example risk acceptance for examples/posture.json. Dated and attributed on purpose: the tool stops honouring a waiver once its expiry passes.",
+  "waivers": [
+    {
+      "id": "APF-EXCESS-svc-backup",
+      "reason": "service account is being migrated to a managed identity in Q1",
+      "owner": "identity-team",
+      "expires": "2027-03-31",
+      "ticket": "SEC-412"
+    },
+    {
+      "id": "APF-CHOKE-can_access_share-g-finance--s-finance",
+      "reason": "finance share is moving off FILE01 with the storage migration",
+      "owner": "infra",
+      "expires": "2027-06-30"
+    }
+  ]
+}

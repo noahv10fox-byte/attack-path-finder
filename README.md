@@ -10,7 +10,7 @@ worth to an attacker, and tells you which single change closes the most routes.
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Tests](https://img.shields.io/badge/tests-pytest-blue)
-![Output](https://img.shields.io/badge/output-text%20%7C%20json%20%7C%20markdown%20%7C%20sarif-lightgrey)
+![Output](https://img.shields.io/badge/output-text%20%7C%20json%20%7C%20markdown%20%7C%20sarif%20%7C%20html-lightgrey)
 
 ---
 
@@ -34,6 +34,7 @@ From that graph it answers four practical questions:
 | Is this change worth doing? | `apf simulate` — apply it to a copy and read the diff before touching anything |
 | Why is this identity critical? | `apf explain feed.json u-admin` — one dossier, every factor |
 | Did the change help? | `apf diff before.json after.json` |
+| Can I accept this risk, for now? | `apf run --suppress waivers.json` — dated, attributed, and it expires |
 
 Findings are emitted in eight categories, each with a score, the reasons behind
 it, and the controls that would close it.
@@ -95,6 +96,12 @@ apf simulate examples/posture.json --mfa u-admin --save-patched /tmp/next.json
 
 # 11. One identity, end to end
 apf explain examples/posture.json u-admin
+
+# 12. Materialise the plan and prove it closes what it promised
+apf plan examples/posture.json --apply /tmp/next.json
+
+# 13. Accept a risk with a deadline, and a report for the review
+apf run examples/posture.json --suppress examples/waivers.json --format html -o reports/posture.html
 ```
 
 ## What the output looks like
@@ -267,6 +274,33 @@ simulated posture so it can become the next iteration's baseline.
 factors behind it, groups, inbound and outbound edges, what the node can reach,
 the routes, the cheapest cuts, and the controls that apply.
 
+## Risk acceptance that expires
+
+A finding nobody is fixing this quarter should not be deleted from the report, and
+"temporarily accepted" should not mean forever:
+
+```json
+{"waivers": [
+  {"id": "APF-EXCESS-u-admin", "reason": "MFA lands with the Q1 identity project",
+   "owner": "noah", "expires": "2027-03-31", "ticket": "SEC-412"}
+]}
+```
+
+```bash
+apf run posture.json --fail-on critical --suppress waivers.json   # gate on what is active
+apf waivers waivers.json --fail-on-expired                       # CI hygiene: the due date collects
+```
+
+* The first matching waiver wins; `APF-CHOKE-*` patterns are supported.
+* A waiver is valid through the end of its expiry day. **After that it stops
+  applying**: the finding is active again and the gate fails again.
+* Unused and expired waivers are reported, because both are almost always a
+  mistake worth seeing.
+* SARIF output uses native `suppressions`, so GitHub code scanning keeps the
+  alert visible but out of the failing set, with the justification attached.
+* Nothing is hidden: the report states the suppressed count, who accepted it and
+  until when. See [docs/waivers.md](docs/waivers.md).
+
 ## CI integration
 
 Exit codes are part of the contract:
@@ -308,9 +342,11 @@ src/attack_path_finder/
 ├── plan.py        greedy set cover over remediation units, with residual risk
 ├── simulate.py    patch a copy of the feed, then diff it
 ├── explain.py     one-node dossier: score, edges, reach, paths, cuts, controls
+├── waivers.py     dated risk acceptance: matching, expiry, active findings
 ├── report.py      text / json / markdown / sarif renderers
+├── html_report.py one self-contained, fully escaped HTML report
 └── cli.py         subcommands and exit codes
-tests/             239 tests, no network, no fixtures from a real environment
+tests/             274 tests, no network, no fixtures from a real environment
 examples/          fictional feeds: a baseline and its remediated version
 docs/              feed format, scoring model, real-export mapping, threat model
 ```
@@ -333,6 +369,7 @@ docs/              feed format, scoring model, real-export mapping, threat model
 * [Mapping real exports](docs/mapping.md) — AD/CMDB/scanner → feed, field by field.
 * [Planning and simulation](docs/planning.md) — how `plan`, `simulate` and
   `explain` decide, and where their limits are.
+* [Risk acceptance](docs/waivers.md) — dated waivers, expiry, SARIF suppressions.
 * [Threat model](docs/threat-model.md) — what this tool is and is not.
 
 ## Development

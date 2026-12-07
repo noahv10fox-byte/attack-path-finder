@@ -54,7 +54,7 @@ def graph_for(feed: Dict[str, Any]) -> MobilityGraph:
 
 def test_path_reaches_target(graph):
     result = graph.paths_from("u-user", {"s-data"})
-    assert len(result.paths) == 1
+    assert result.paths
     path = result.paths[0]
     assert path.nodes == ("u-user", "s-data")
     assert path.target == "s-data"
@@ -115,15 +115,63 @@ def test_expansion_budget_marks_exhaustion(rich_feed):
     assert result.truncated is True
 
 
-def test_duplicate_node_sequences_keep_the_stronger_edge(base_feed):
-    """Local admin (weight 3) must win over plain reachability (weight 1.5)."""
+def test_parallel_relationships_are_distinct_routes(base_feed):
+    """An ACL grant and a local admin right are two ways in, not one.
+
+    Collapsing them onto the node sequence made a choke point claim it closed a
+    route while the other relationship kept the share reachable.
+    """
     base_feed["hosts"][1]["exposed_smb"] = True
     base_feed["shares"][0]["allowed_accounts"] = ["u-user"]
     graph = MobilityGraph(Feed.from_dict(base_feed))
     result = graph.paths_from("u-user", {"s-data"})
     direct = [p for p in result.paths if p.nodes == ("u-user", "s-data")]
-    # The ACL edge and the admin edge both produce this sequence; one path only.
-    assert len(direct) == 1
+    assert len(direct) == 2
+    assert {p.edges[0].type for p in direct} == {
+        "can_access_share",
+        "admin_access_share",
+    }
+    # The stronger relationship ranks first, and each route has its own signature.
+    assert direct[0].risk >= direct[1].risk
+    assert len({p.signature for p in direct}) == 2
+
+
+def test_removing_one_relationship_leaves_the_other_route():
+    def feed(admin: bool, acl: bool) -> dict:
+        return {
+            "accounts": [{"id": "u-user", "name": "user"}],
+            "hosts": [
+                {
+                    "id": "h-file",
+                    "name": "FILE",
+                    "local_admin_accounts": ["u-user"] if admin else [],
+                    "reachable_accounts": ["u-user"],
+                }
+            ],
+            "shares": [
+                {
+                    "id": "s-data",
+                    "path": "\\\\FILE\\data",
+                    "host": "h-file",
+                    "allowed_accounts": ["u-user"] if acl else [],
+                    "sensitive": True,
+                }
+            ],
+        }
+
+    both = MobilityGraph(Feed.from_dict(feed(admin=True, acl=True)))
+    types = {p.edges[-1].type for p in both.paths_from("u-user", {"s-data"}).paths}
+    assert types == {"can_access_share", "admin_access_share"}
+
+    without_admin = MobilityGraph(Feed.from_dict(feed(admin=False, acl=True)))
+    assert [
+        p.edges[-1].type for p in without_admin.paths_from("u-user", {"s-data"}).paths
+    ] == ["can_access_share"]
+
+    without_acl = MobilityGraph(Feed.from_dict(feed(admin=True, acl=False)))
+    assert [
+        p.edges[-1].type for p in without_acl.paths_from("u-user", {"s-data"}).paths
+    ] == ["admin_access_share"]
 
 
 def test_all_paths_shares_one_budget(rich_feed):

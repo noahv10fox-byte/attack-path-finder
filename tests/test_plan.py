@@ -64,7 +64,8 @@ def test_plan_groups_one_fix_across_several_edges(two_share_feed):
     assert step.unit == "local_admin"
     assert step.source == "a-ops"
     assert step.destination == "h-file"
-    assert len(step.edges) == 2  # admin_access_share on both shares
+    # one local admin right plus the two admin_access_share edges it implies
+    assert len(step.edges) == 3
     assert plan.complete
     assert plan.remaining_paths == 0
 

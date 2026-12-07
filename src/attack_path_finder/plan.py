@@ -174,6 +174,16 @@ def build_plan(
             edge for edge in edges_by_unit.get(best, []) if edge.key in closed_keys
         ]
         if best[0] == "local_admin":
+            # The cause is the local admin right; the admin_access_share edges are
+            # its consequence. Report and apply the cause, so one removal does not
+            # look like N unrelated ACL changes.
+            causes = [
+                edge
+                for edge in edges_by_unit.get(best, [])
+                if edge.type == EDGE_LOCAL_ADMIN and edge not in involved
+            ]
+            involved = causes + involved
+        if best[0] == "local_admin":
             action = (
                 "Remove the local admin right for this identity on the host, rotate "
                 "the shared secret, and use per-host LAPS"

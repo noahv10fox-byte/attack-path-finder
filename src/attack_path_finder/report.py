@@ -10,14 +10,15 @@ report meaningful in a pull request.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from .analysis import Analysis
 from .diffing import DiffResult
 from .models import Finding
 from .scoring import RISK_LEVELS
+from .waivers import WaiverOutcome
 
-FORMATS = ("text", "json", "markdown", "sarif")
+FORMATS = ("text", "json", "markdown", "sarif", "html")
 
 _RISK_LABEL = {
     "critical": "CRITICAL",
@@ -34,24 +35,78 @@ _SEVERITY_TO_SARIF = {
 }
 
 
-def render_analysis(analysis: Analysis, fmt: str = "text") -> str:
+def render_analysis(
+    analysis: Analysis, fmt: str = "text", waivers: Optional[WaiverOutcome] = None
+) -> str:
     if fmt == "json":
-        return _as_json(analysis.to_dict())
+        return _as_json(_analysis_payload(analysis, waivers))
     if fmt == "markdown":
-        return _analysis_markdown(analysis)
+        return _analysis_markdown(analysis, waivers)
     if fmt == "sarif":
-        return _as_json(_analysis_sarif(analysis))
-    return _analysis_text(analysis)
+        return _as_json(_analysis_sarif(analysis, waivers))
+    if fmt == "html":
+        return _analysis_html(analysis, waivers)
+    return _analysis_text(analysis, waivers)
 
 
-def render_diff(diff: DiffResult, fmt: str = "text") -> str:
+def render_diff(
+    diff: DiffResult, fmt: str = "text", waivers: Optional[WaiverOutcome] = None
+) -> str:
     if fmt == "json":
         return _as_json(diff.to_dict())
     if fmt == "markdown":
         return _diff_markdown(diff)
     if fmt == "sarif":
         return _as_json(_diff_sarif(diff))
+    if fmt == "html":
+        return _diff_html(diff)
     return _diff_text(diff)
+
+
+def _analysis_payload(
+    analysis: Analysis, waivers: Optional[WaiverOutcome]
+) -> Dict[str, Any]:
+    """The JSON document, annotated with what was accepted and by whom."""
+    payload = analysis.to_dict()
+    if waivers is None:
+        return payload
+
+    waived = waivers.waived
+    active_counts = {level: 0 for level in RISK_LEVELS}
+    for items in payload["findings"].values():
+        for entry in items:
+            waiver = waived.get(entry["id"])
+            if waiver is None:
+                active_counts[entry["risk_level"]] += 1
+                continue
+            entry["suppressed"] = {
+                "reason": waiver.reason,
+                "owner": waiver.owner,
+                "expires": waiver.expires,
+                "ticket": waiver.ticket,
+            }
+    active_counts["total"] = sum(active_counts[level] for level in RISK_LEVELS)
+
+    payload["waivers"] = waivers.to_dict()
+    payload["summary"]["suppressed"] = waivers.suppressed
+    payload["summary"]["risk_levels_active"] = active_counts
+    return payload
+
+
+def _analysis_html(
+    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
+) -> str:
+    # Imported lazily: the HTML renderer imports analysis/diffing types, and
+    # keeping it out of the module import graph makes the text path independent.
+    from .html_report import analysis_html
+
+    return analysis_html(analysis, waivers)
+
+
+def _diff_html(diff: DiffResult) -> str:
+    from .html_report import diff_html
+
+    return diff_html(diff)
 
 
 def _as_json(data: Mapping[str, Any]) -> str:
@@ -78,7 +133,18 @@ def _table(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _analysis_text(analysis: Analysis) -> str:
+def _waiver_marker(waivers: Optional[WaiverOutcome], finding: Finding) -> str:
+    if waivers is None:
+        return ""
+    waiver = waivers.waived.get(finding.id)
+    if waiver is None:
+        return ""
+    if waiver.expires:
+        return "  [accepted until {}]".format(waiver.expires)
+    return "  [accepted, no expiry]"
+
+
+def _analysis_text(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) -> str:
     lines: List[str] = []
     counts = analysis.findings.counts()
     worst = analysis.findings.worst() or "none"
@@ -114,6 +180,22 @@ def _analysis_text(analysis: Analysis) -> str:
         "risk            : {} (critical {critical}, high {high}, medium {medium}, "
         "low {low})".format(worst.upper(), **counts)
     )
+    if waivers is not None and (waivers.suppressed or waivers.expired or waivers.unused):
+        lines.append(
+            "risk acceptance : {} suppressed, {} expired, {} unused".format(
+                waivers.suppressed, len(waivers.expired), len(waivers.unused)
+            )
+        )
+        for waiver in waivers.expired:
+            lines.append(
+                "                  EXPIRED {} (due {}) is active again".format(
+                    waiver.id, waiver.expires
+                )
+            )
+        for waiver in waivers.unused:
+            lines.append(
+                "                  UNUSED  {} matched no finding".format(waiver.id)
+            )
     if analysis.validation.warnings:
         lines.append(
             "feed warnings   : {} (run 'apf validate' for detail)".format(
@@ -139,7 +221,7 @@ def _analysis_text(analysis: Analysis) -> str:
                 _RISK_LABEL[f.risk_level],
                 str(round(f.score, 1)),
                 f.subject,
-                f.summary,
+                f.summary + _waiver_marker(waivers, f),
             )
             for f in findings[:limit]
         ]
@@ -181,7 +263,9 @@ def _analysis_text(analysis: Analysis) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _analysis_markdown(analysis: Analysis) -> str:
+def _analysis_markdown(
+    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
+) -> str:
     counts = analysis.findings.counts()
     worst = (analysis.findings.worst() or "none").upper()
     stats = analysis.graph.stats()
@@ -217,6 +301,40 @@ def _analysis_markdown(analysis: Analysis) -> str:
     out.append("| **Total** | **{}** |".format(counts["total"]))
     out.append("")
 
+    if waivers is not None and (waivers.suppressed or waivers.expired or waivers.unused):
+        out.append("## Risk acceptance")
+        out.append("")
+        out.append(
+            "{} finding(s) suppressed by a dated waiver. A waiver stops applying "
+            "on its expiry date.".format(waivers.suppressed)
+        )
+        out.append("")
+        if waivers.waived:
+            out.append("| Finding | Reason | Owner | Expires |")
+            out.append("| --- | --- | --- | --- |")
+            for finding_id, waiver in sorted(waivers.waived.items()):
+                out.append(
+                    "| `{}` | {} | {} | {} |".format(
+                        finding_id,
+                        waiver.reason.replace("|", "\\|"),
+                        waiver.owner or "—",
+                        waiver.expires or "never",
+                    )
+                )
+            out.append("")
+        for waiver in waivers.expired:
+            out.append(
+                "> **Expired waiver**: `{}` (`{}`) — its findings are active again. "
+                "Re-review or renew it.".format(waiver.id, waiver.expires)
+            )
+            out.append("")
+        for waiver in waivers.unused:
+            out.append(
+                "> **Unused waiver**: `{}` matched no finding; remove it or fix the "
+                "pattern.".format(waiver.id)
+            )
+            out.append("")
+
     if analysis.validation.warnings:
         out.append(
             "> {} feed warning(s). Dangling ids are listed by `apf validate`.".format(
@@ -233,11 +351,12 @@ def _analysis_markdown(analysis: Analysis) -> str:
         out.append("| --- | ---: | --- | --- |")
         for finding in top:
             out.append(
-                "| {} | {:.1f} | `{}` | {} |".format(
+                "| {} | {:.1f} | `{}` | {}{} |".format(
                     _RISK_LABEL[finding.risk_level],
                     finding.score,
                     finding.subject,
                     finding.summary.replace("|", "\\|"),
+                    _waiver_marker(waivers, finding),
                 )
             )
         out.append("")
@@ -406,8 +525,39 @@ def _sarif_document(analysis: Analysis, results: Sequence[Dict[str, Any]]) -> Di
     }
 
 
-def _analysis_sarif(analysis: Analysis) -> Dict[str, Any]:
-    return _sarif_document(analysis, _sarif_results(analysis))
+def _analysis_sarif(
+    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
+) -> Dict[str, Any]:
+    results = _sarif_results(analysis)
+    document = _sarif_document(analysis, results)
+    if waivers is None:
+        return document
+    suppressed = 0
+    for result in results:
+        waiver = waivers.waived.get(result["ruleId"])
+        if waiver is None:
+            continue
+        suppressed += 1
+        # SARIF has first-class suppressions: GitHub code scanning keeps the
+        # alert visible but out of the failing set, with the justification shown.
+        result["suppressions"] = [
+            {
+                "kind": "external",
+                "status": "accepted",
+                "justification": waiver.reason,
+                "properties": {
+                    "owner": waiver.owner,
+                    "expires": waiver.expires,
+                    "ticket": waiver.ticket,
+                    "tool": "attack-path-finder",
+                },
+            }
+        ]
+    run_properties = document["runs"][0]["properties"]
+    run_properties["suppressedFindings"] = suppressed
+    run_properties["expiredWaivers"] = [waiver.id for waiver in waivers.expired]
+    run_properties["unusedWaivers"] = [waiver.id for waiver in waivers.unused]
+    return document
 
 
 def _diff_sarif(diff: DiffResult) -> Dict[str, Any]:
