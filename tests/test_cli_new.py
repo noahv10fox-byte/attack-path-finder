@@ -56,3 +56,17 @@ def test_explain_html_format(tmp_path):
     html = out.read_text(encoding="utf-8")
     assert "<!DOCTYPE html>" in html
     assert "u-admin" in html
+
+
+def test_explain_all_json():
+    import json
+    import subprocess
+    import sys
+    out = subprocess.check_output(
+        [sys.executable, "-m", "attack_path_finder.cli", "explain", "examples/posture.json", "--all", "--format", "json"],
+        cwd=".",
+        env={"PYTHONPATH": "src"},
+    )
+    data = json.loads(out)
+    assert isinstance(data, list)
+    assert all("node" in d for d in data)
