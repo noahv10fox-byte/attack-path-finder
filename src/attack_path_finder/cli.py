@@ -54,6 +54,18 @@ EXIT_USAGE = 2
 
 PROG = "apf"
 
+_BANNER = (
+    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588   \u2588\u2588\u2588  \n"
+    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588  \u2588  \u2588     \u2588     \u2588  \u2588  \u2588  \u2588   \u2588   \n"
+    "\u2588       \u2588   \u2588\u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588    \u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588\u2588   \u2588   \n"
+    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588 \u2588   \u2588        \u2588  \u2588     \u2588  \u2588   \u2588   \n"
+    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588  \u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588   \u2588     \u2588  \u2588  \u2588\u2588\u2588  \n"
+    "\n"
+    "dev by 15yrs old student.\n"
+)
+
+
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -1052,6 +1064,13 @@ _COMMANDS = {
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    try:
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8")
+    except (ValueError, OSError):  # pragma: no cover
+        pass
+    if getattr(sys.stderr, 'isatty', lambda: False)():
+        sys.stderr.write(_BANNER)
     if hasattr(sys.stdout, "reconfigure"):
         # Reports and help text carry non-ASCII labels; keep output decodable.
         try:

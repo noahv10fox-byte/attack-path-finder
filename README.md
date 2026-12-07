@@ -14,6 +14,13 @@ worth to an attacker, and tells you which single change closes the most routes.
 
 ---
 
+## Showcase
+
+![Showcase](docs/showcase.gif)
+
+> Animated walkthrough of the CLI tools in this workspace (Attack Path Finder,
+> Beacon Hunter, DepDrift, Idle Hours, Fortnite Tuner).
+
 ## What it does
 
 It models **posture, not exploitation**. Every edge in the graph is a relationship
