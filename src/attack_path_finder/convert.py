@@ -108,8 +108,6 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
             props = raw.get("Properties") or raw.get("properties") or {}
             if not isinstance(props, dict):
                 props = {}
-            if not isinstance(props, dict):
-                props = {}
         name = props.get("name") or props.get("Name") or nid
         if kind == "host":
             hosts.append({"id": nid, "name": name, "tier": 1, "exposed_smb": True})
