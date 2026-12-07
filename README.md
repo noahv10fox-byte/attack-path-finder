@@ -407,6 +407,14 @@ docs/              feed format, scoring model, real-export mapping, threat model
 * [Drawing the graph](docs/visualisation.md) — DOT, Mermaid, focus, escaping.
 * [Threat model](docs/threat-model.md) — what this tool is and is not.
 
+## Shell completions
+
+```bash
+apf completions bash > ~/.bash_completion.d/apf
+apf completions zsh > ~/.zfunc/_apf
+apf completions fish > ~/.config/fish/completions/apf.fish
+```
+
 ## Development
 
 ```bash
