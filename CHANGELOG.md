@@ -8,6 +8,10 @@ Usability, discoverability and release readiness.
 
 ### Added
 
+* **`apf convert bloodhound`** — turns a SharpHound/BloodHound JSON export into a
+  posture feed, mapping MemberOf, AdminTo, CanRDP, CanSMB onto the feed's edge
+  types and reporting dropped ACL edges (GenericAll, WriteDacl, ...) honestly
+  instead of inventing reachability.
 * **`apf init`** — writes a commented starter feed you can fill in, passing
   `apf validate --strict` out of the box.
 * **`apf merge A.json B.json`** — combine two feeds (accounts, hosts, groups,
@@ -31,8 +35,8 @@ Usability, discoverability and release readiness.
 
 ### Tests
 
-* 718 tests (was 713): starter feed validates, merge combines, html renders for
-  plan and explain.
+* 721 tests (was 718): starter feed validates, merge combines, html renders for
+  plan and explain, bloodhound conversion.
  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).

@@ -64,7 +64,10 @@ access, and no telemetry.
 ## Quickstart
 
 ```bash
-# 0. Start from a template
+# 0a. Convert a BloodHound export into a feed
+apf convert bloodhound sharphound.json -o posture.json
+
+# 0b. Or start from a template
 apf init -o posture.json
 
 # 1. Validate an export before trusting its conclusions
@@ -359,6 +362,7 @@ the analysis disagree about the environment.
 ```
 src/attack_path_finder/
 ├── feed.py        load + validate (size caps, id collisions, cycles, dangling refs)
+├── convert.py     third-party export converters (BloodHound today)
 ├── graph.py       edge construction, bounded path search, choke points, tiers
 ├── scoring.py     weights, thresholds, the single scoring override point
 ├── findings.py    the eight finding categories

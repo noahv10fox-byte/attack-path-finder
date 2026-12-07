@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from ._version import __version__
 from .analysis import analyze
+from .convert import ConversionReport, convert
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
 from .explain import controls_for, explain
@@ -50,6 +51,7 @@ from .waivers import (
 __all__ = [
     "ApfError",
     "Change",
+    "ConversionReport",
     "Edge",
     "Feed",
     "FeedError",
@@ -72,6 +74,7 @@ __all__ = [
     "apply_waivers",
     "build_plan",
     "controls_for",
+    "convert",
     "diff_feeds",
     "explain",
     "load_feed",

@@ -20,6 +20,7 @@ from typing import Any, Optional, Sequence
 
 from ._version import __version__
 from .analysis import analyze
+from .convert import SUPPORTED_SOURCES, convert
 from .diffing import diff_feeds
 from .errors import ApfError, FeedError, ProfileError
 from .explain import explain
@@ -265,6 +266,17 @@ def build_parser() -> argparse.ArgumentParser:
     merge_parser.add_argument("right", help="second posture feed")
     merge_parser.add_argument("--output", "-o", metavar="PATH", help="write the merged feed here")
     merge_parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
+
+    convert_parser = sub.add_parser(
+        "convert", help="convert a third-party export into a posture feed"
+    )
+    convert_parser.add_argument("source", choices=SUPPORTED_SOURCES, help="export format")
+    convert_parser.add_argument("input", help="path to the export JSON, or '-' for stdin")
+    convert_parser.add_argument("--output", "-o", metavar="PATH", help="write the feed here")
+    convert_parser.add_argument(
+        "--report", metavar="PATH", help="write the conversion report here"
+    )
+    convert_parser.add_argument("--quiet", "-q", action="store_true", help="no status line on stderr")
 
     init = sub.add_parser("init", help="write a starter posture feed you can fill in")
     init.add_argument(
@@ -754,6 +766,49 @@ STARTER_FEED = '''{
 '''
 
 
+def _cmd_convert(args: argparse.Namespace) -> int:
+    import json as _json
+    import sys as _sys
+
+    if args.input == "-":
+        raw = _sys.stdin.read()
+    else:
+        raw = Path(args.input).read_text(encoding="utf-8")
+    try:
+        payload = _json.loads(raw)
+    except _json.JSONDecodeError as exc:
+        print("error: invalid JSON: {}".format(exc), file=_sys.stderr)
+        return EXIT_USAGE
+    try:
+        feed, report = convert(args.source, payload)
+    except (ValueError, TypeError) as exc:
+        print("error: {}".format(exc), file=_sys.stderr)
+        return EXIT_USAGE
+    text = _json.dumps(feed.to_dict(), indent=2, sort_keys=True) + "\n"
+    if args.output:
+        target = Path(args.output)
+        if target.parent and not target.parent.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        if not args.quiet:
+            print("wrote {}".format(target), file=_sys.stderr)
+    else:
+        _write_output(text, None, True)
+    if args.report:
+        rtarget = Path(args.report)
+        if rtarget.parent and not rtarget.parent.exists():
+            rtarget.parent.mkdir(parents=True, exist_ok=True)
+        rtarget.write_text(_json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8", newline="\n")
+    if not args.quiet:
+        print(
+            "converted: {} accounts, {} hosts, {} groups, {} shares".format(
+                report.accounts, report.hosts, report.groups, report.shares
+            ),
+            file=_sys.stderr,
+        )
+    return EXIT_OK
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     target = Path(args.output)
     if target.exists() and not args.force:
@@ -794,6 +849,7 @@ def _cmd_merge(args: argparse.Namespace) -> int:
 _COMMANDS = {
     "run": _cmd_run,
     "diff": _cmd_diff,
+    "convert": _cmd_convert,
     "graph": _cmd_graph,
     "init": _cmd_init,
     "merge": _cmd_merge,
