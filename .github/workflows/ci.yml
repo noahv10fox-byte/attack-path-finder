@@ -39,7 +39,14 @@ jobs:
         run: ruff check .
 
       - name: Test
-        run: python -m pytest --cov=attack_path_finder --cov-report=term-missing
+        run: python -m pytest --cov=attack_path_finder --cov-report=term-missing --cov-report=xml
+
+      - name: Upload coverage
+        if: matrix.python-version == '3.11'
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false
 
       - name: Smoke test the CLI
         run: |
@@ -82,6 +89,8 @@ jobs:
           grep -q "digraph attack_path_finder" /tmp/graph.dot
           apf graph examples/posture.json --format mermaid --focus u-admin --depth 1 > /tmp/graph.mmd
           grep -q "graph LR" /tmp/graph.mmd
+          apf init -o /tmp/starter.json
+          apf validate /tmp/starter.json --strict
 
   package:
     name: build and install

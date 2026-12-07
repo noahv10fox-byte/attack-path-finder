@@ -175,7 +175,12 @@ def build_parser() -> argparse.ArgumentParser:
         "explain", help="full dossier for one identity, host, group or share"
     )
     explain_parser.add_argument("feed", help="posture feed JSON, or '-' for stdin")
-    explain_parser.add_argument("node", help="id to explain")
+    explain_parser.add_argument("node", nargs="?", help="id to explain (omit with --all)")
+    explain_parser.add_argument(
+        "--all",
+        action="store_true",
+        help="explain every account and host with a high or critical score",
+    )
     explain_parser.add_argument(
         "--target",
         "--targets",
@@ -597,6 +602,40 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     profile = _load_profile(args)
     validate_feed(feed, strict=False).raise_for_errors()
     graph = MobilityGraph(feed, profile)
+    fmt = _resolve_format(args)
+
+    if args.all:
+        # Explain every account/host that scores high or critical, in one pass.
+        nodes = sorted(
+            node_id
+            for node_id in list(graph.accounts) + list(graph.hosts)
+            if graph.score(node_id).score >= 7.0
+        )
+        if not nodes:
+            print("no high or critical nodes to explain", file=sys.stderr)
+            return EXIT_OK
+        dossiers = []
+        for node_id in nodes:
+            try:
+                dossier = explain(graph, node_id, profile=profile, targets=args.targets)
+            except KeyError:
+                continue
+            dossiers.append(dossier)
+        if fmt == "json":
+            import json as _json
+            text = _json.dumps([d for d in dossiers], indent=2, default=str)
+        else:
+            text = "\n".join(render_explain(d, fmt) for d in dossiers)
+        _write_output(
+            text,
+            getattr(args, "output", None),
+            bool(getattr(args, "quiet", False)),
+        )
+        return EXIT_OK
+
+    if not args.node:
+        print("error: provide a node id or --all", file=sys.stderr)
+        return EXIT_USAGE
     try:
         dossier = explain(graph, args.node, profile=profile, targets=args.targets)
     except KeyError:
@@ -606,7 +645,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         )
         return EXIT_USAGE
     _write_output(
-        render_explain(dossier, _resolve_format(args)),
+        render_explain(dossier, fmt),
         getattr(args, "output", None),
         bool(getattr(args, "quiet", False)),
     )
