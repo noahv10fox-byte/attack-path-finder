@@ -193,7 +193,7 @@ def load_waivers(path: str | Path) -> List[Waiver]:
         raise WaiverError("waiver file is not a regular file: {}".format(file_path))
     if file_path.stat().st_size > MAX_WAIVER_BYTES:
         raise WaiverError("waiver file is larger than 1 MiB")
-    raw = file_path.read_text(encoding="utf-8")
+    raw = file_path.read_text(encoding="utf-8-sig")
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:

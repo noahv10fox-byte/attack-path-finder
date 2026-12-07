@@ -454,7 +454,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     baseline_path = getattr(args, "baseline", None)
     if baseline_path:
         try:
-            baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+            baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
             print("error: cannot read baseline: {}".format(exc), file=sys.stderr)
             return EXIT_USAGE
@@ -854,7 +854,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     if args.input == "-":
         raw = _sys.stdin.read()
     else:
-        raw = Path(args.input).read_text(encoding="utf-8")
+        raw = Path(args.input).read_text(encoding="utf-8-sig")
     if args.source == "csv":
         payload = raw
     else:
