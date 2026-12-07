@@ -32,13 +32,8 @@ jobs:
     name: publish to PyPI
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
-    continue-on-error: true
     runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/attack-path-finder
     permissions:
-      id-token: write
       contents: read
     steps:
       - uses: actions/download-artifact@v4
@@ -46,6 +41,8 @@ jobs:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
 
   github-release:
     name: create GitHub release

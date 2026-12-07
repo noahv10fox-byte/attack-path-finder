@@ -169,7 +169,7 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
                 if "rdp" not in host["reachable_via"]:
                     host["reachable_via"].append("rdp")
         elif (
-            kind in ("cansmb", "can_smb", "executeDCOM", "execute_dcom")
+            kind in ("cansmb", "can_smb", "executedcom", "execute_dcom")
             and id_kind.get(src) == "account"
             and id_kind.get(dst) == "host"
         ):
