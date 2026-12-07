@@ -403,7 +403,7 @@ src/attack_path_finder/
 ├── report.py      text / json / markdown / sarif renderers
 ├── html_report.py one self-contained, fully escaped HTML report
 └── cli.py         subcommands and exit codes
-tests/             713 tests, no network, no fixtures from a real environment
+tests/             724 tests, no network, no fixtures from a real environment
 examples/          fictional feeds: a baseline and its remediated version
 docs/              feed format, scoring model, real-export mapping, threat model
 ```
