@@ -400,6 +400,7 @@ docs/              feed format, scoring model, real-export mapping, threat model
 * [Feed format](docs/feed-format.md) — every field, every validation code.
 * [Scoring model](docs/scoring.md) — weights, formulas, profiles, overrides.
 * [Mapping real exports](docs/mapping.md) — AD/CMDB/scanner → feed, field by field.
+* [Converting BloodHound](docs/convert.md) — SharpHound/BloodHound JSON → feed.
 * [Planning and simulation](docs/planning.md) — how `plan`, `simulate` and
   `explain` decide, and where their limits are.
 * [Risk acceptance](docs/waivers.md) — dated waivers, expiry, SARIF suppressions.
