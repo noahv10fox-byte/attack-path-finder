@@ -10,10 +10,14 @@ import pytest
 from attack_path_finder.analysis import analyze
 from attack_path_finder.cli import main
 from attack_path_finder.feed import Feed
-from attack_path_finder.findings import default_targets, resolve_assumed_breach, resolve_crown_jewels
+from attack_path_finder.findings import (
+    default_targets,
+    resolve_assumed_breach,
+    resolve_crown_jewels,
+)
 from attack_path_finder.graph import MobilityGraph
-from attack_path_finder.graph_export import FORMATS, render as render_graph
-
+from attack_path_finder.graph_export import FORMATS
+from attack_path_finder.graph_export import render as render_graph
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "posture.json"
@@ -154,6 +158,7 @@ def test_graph_html_deterministic():
 
 def test_graph_html_max_nodes_enforced():
     import pytest as _pytest
+
     from attack_path_finder.graph_export import render as r
     g = MobilityGraph(Feed.from_dict(json.loads(EXAMPLE.read_text())))
     with _pytest.raises(ValueError):
@@ -161,9 +166,8 @@ def test_graph_html_max_nodes_enforced():
 
 
 def test_graph_html_focus():
-    out = None
     import io
-    buf = io.StringIO()
+    io.StringIO()
     # just ensure focus path doesn't error
     code = main(["graph", str(EXAMPLE), "--format", "html", "--focus", "u-admin", "--depth", "2"])
     assert code == 0
