@@ -718,7 +718,7 @@ def _diff_text(diff: DiffResult) -> str:
     if diff.paths["by_start"]:
         lines.append("Path changes")
         lines.append("------------")
-        for start, entry in list(diff.paths["by_start"].items())[:15]:
+        for _start, entry in list(diff.paths["by_start"].items())[:15]:
             lines.append(
                 "  {}: {} closed, {} opened, {} still present".format(
                     entry["subject"],
