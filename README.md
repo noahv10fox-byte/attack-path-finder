@@ -168,6 +168,10 @@ Every finding carries machine-readable detail too:
 }
 ```
 
+The JSON document (`--format json`) also carries `schema_version` (currently `1.0`)
+and a `paths` object keyed by start identity, so automation can read the actual
+routes without re-running the search.
+
 ## How reachability is decided
 
 Five edge types, all feed-driven:

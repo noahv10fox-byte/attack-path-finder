@@ -41,6 +41,7 @@ class DiffResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "schema_version": "1.0",
             "tool": {"name": "attack-path-finder", "version": self.after.version},
             "before": _feed_provenance(self.before),
             "after": _feed_provenance(self.after),

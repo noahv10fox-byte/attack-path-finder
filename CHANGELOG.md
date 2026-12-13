@@ -2,6 +2,13 @@
 
 All notable changes are recorded here.
 
+## [1.7.0] — 2026-12-13
+
+### Added
+
+* JSON analysis output now includes the actual attack paths grouped by start identity, plus `schema_version` (1.0).
+* Diff JSON output includes `schema_version` (1.0).
+
 ## [1.5.1] — 2026-12-07
 
 ### Added
