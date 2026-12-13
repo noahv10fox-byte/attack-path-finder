@@ -134,8 +134,13 @@ def test_report_handles_full_inventory_of_edge_cases():
             }
         ],
         "shares": [
-            {"id": "s1", "host": "h1", "allowed_groups": ["g1"], "permissions": "read_write",
-             "sensitive": True},
+            {
+                "id": "s1",
+                "host": "h1",
+                "allowed_groups": ["g1"],
+                "permissions": "read_write",
+                "sensitive": True,
+            },
             {"id": "s2", "host": "h1", "allowed_accounts": ["b"], "permissions": "none"},
         ],
     }

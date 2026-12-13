@@ -47,7 +47,9 @@ def _risk(graph: MobilityGraph, node: str) -> str:
         return "low"
 
 
-def _layout(graph: MobilityGraph, nodes: Set[str], focus: Optional[str]) -> Dict[str, Tuple[float, float]]:
+def _layout(
+    graph: MobilityGraph, nodes: Set[str], focus: Optional[str]
+) -> Dict[str, Tuple[float, float]]:
     """Deterministic layered layout.
 
     If a focus node is given, BFS layers become columns. Otherwise nodes are
@@ -87,7 +89,7 @@ def _layout(graph: MobilityGraph, nodes: Set[str], focus: Optional[str]) -> Dict
     # Grid fallback.
     ordered = sorted(nodes)
     n = len(ordered)
-    cols = max(1, int(n ** 0.5) + 1)
+    cols = max(1, int(n**0.5) + 1)
     positions = {}
     for i, node in enumerate(ordered):
         col = i % cols

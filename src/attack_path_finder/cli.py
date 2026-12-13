@@ -1099,7 +1099,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pass
 
     parser = build_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        code = exc.code
+        return int(code) if isinstance(code, int) else EXIT_USAGE
 
     if not args.command:
         parser.print_help()

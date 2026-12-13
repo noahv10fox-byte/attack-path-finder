@@ -44,11 +44,7 @@ def _label(graph: MobilityGraph, node: str) -> str:
 
 def _dot_escape(value: str) -> str:
     return (
-        str(value)
-        .replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\n", "\\n")
-        .replace("\r", "")
+        str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "")
     )
 
 
@@ -76,12 +72,7 @@ def _all_nodes(graph: MobilityGraph) -> Set[str]:
     ``snapshot_scores`` only contains accounts and hosts; a diagram that dropped
     groups and shares would lose exactly the relationships worth drawing.
     """
-    return (
-        set(graph.accounts)
-        | set(graph.hosts)
-        | set(graph.groups)
-        | set(graph.shares)
-    )
+    return set(graph.accounts) | set(graph.hosts) | set(graph.groups) | set(graph.shares)
 
 
 def _selected(
@@ -115,11 +106,7 @@ def _risk(graph: MobilityGraph, node: str) -> str:
 
 
 def _edges(graph: MobilityGraph, nodes: Set[str]) -> List[Dict[str, Any]]:
-    edges = [
-        edge.to_dict()
-        for edge in graph.edges
-        if edge.src in nodes and edge.dst in nodes
-    ]
+    edges = [edge.to_dict() for edge in graph.edges if edge.src in nodes and edge.dst in nodes]
     edges.sort(key=lambda edge: (edge["type"], edge["src"], edge["dst"]))
     return edges
 
@@ -237,13 +224,9 @@ def to_mermaid(
             KIND_SHARE: ("[(", ")]"),
         }.get(graph.kind_of(node) or "", ("[", "]"))
         label = _label(graph, node).replace('"', "'")
-        lines.append(
-            '  {}{}"{}"{}'.format(ids[node], shape_open, label, shape_close)
-        )
+        lines.append('  {}{}"{}"{}'.format(ids[node], shape_open, label, shape_close))
     for edge in _edges(graph, nodes):
-        lines.append(
-            "  {} -->|{}| {}".format(ids[edge["src"]], edge["type"], ids[edge["dst"]])
-        )
+        lines.append("  {} -->|{}| {}".format(ids[edge["src"]], edge["type"], ids[edge["dst"]]))
     return "\n".join(lines) + "\n"
 
 
@@ -271,9 +254,7 @@ def render(
     if fmt == "html":
         from .graph_html import render_interactive
 
-        return render_interactive(
-            graph, focus=focus, depth=depth, max_nodes=max_nodes
-        )
+        return render_interactive(graph, focus=focus, depth=depth, max_nodes=max_nodes)
     renderer = _RENDERERS.get(fmt, to_dot)
     return renderer(graph, focus=focus, depth=depth, max_nodes=max_nodes)
 

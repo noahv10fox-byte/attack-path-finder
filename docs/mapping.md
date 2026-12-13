@@ -108,7 +108,7 @@ feed = {
             "id": u["id"],
             "name": u.get("name"),
             "type": "service_account" if u.get("spn") else "domain_user",
-            "mfa": u.get("mfa_verified"),          # omit when unknown
+            "mfa": u.get("mfa_verified"),  # omit when unknown
             "can_delegate": bool(u.get("can_delegate")),
             "is_admin": bool(u.get("is_admin")),
         }

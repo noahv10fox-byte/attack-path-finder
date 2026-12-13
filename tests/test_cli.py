@@ -138,9 +138,9 @@ def test_diff_regression_gate(tmp_path, capsys, write_feed):
 
     assert main(["diff", str(before_path), str(after_path)]) == EXIT_OK
     capsys.readouterr()
-    assert main(
-        ["diff", str(before_path), str(after_path), "--fail-on-regression"]
-    ) == EXIT_FINDINGS
+    assert (
+        main(["diff", str(before_path), str(after_path), "--fail-on-regression"]) == EXIT_FINDINGS
+    )
 
 
 def test_missing_feed_is_a_usage_error(tmp_path, capsys):
@@ -149,9 +149,7 @@ def test_missing_feed_is_a_usage_error(tmp_path, capsys):
 
 
 def test_missing_profile_is_a_usage_error(example_feed, tmp_path, capsys):
-    assert main(
-        ["run", str(example_feed), "--profile", str(tmp_path / "none.json")]
-    ) == EXIT_USAGE
+    assert main(["run", str(example_feed), "--profile", str(tmp_path / "none.json")]) == EXIT_USAGE
     assert "profile error" in capsys.readouterr().err
 
 
@@ -197,12 +195,9 @@ def test_plan_json_and_markdown(example_feed, tmp_path, capsys):
 
 def test_plan_fail_if_residual(example_feed):
     assert (
-        main(["plan", str(example_feed), "--max-steps", "1", "--fail-if-residual"])
-        == EXIT_FINDINGS
+        main(["plan", str(example_feed), "--max-steps", "1", "--fail-if-residual"]) == EXIT_FINDINGS
     )
-    assert (
-        main(["plan", str(example_feed), "--max-steps", "1"]) == EXIT_OK
-    )
+    assert main(["plan", str(example_feed), "--max-steps", "1"]) == EXIT_OK
 
 
 def test_simulate_mfa(example_feed, capsys):
@@ -214,8 +209,19 @@ def test_simulate_mfa(example_feed, capsys):
 
 
 def test_simulate_json(example_feed, capsys):
-    assert main(["simulate", str(example_feed), "--format", "json", "--remove",
-                 "local_admin_on:svc-backup->h-file01"]) == EXIT_OK
+    assert (
+        main(
+            [
+                "simulate",
+                str(example_feed),
+                "--format",
+                "json",
+                "--remove",
+                "local_admin_on:svc-backup->h-file01",
+            ]
+        )
+        == EXIT_OK
+    )
     payload = json.loads(capsys.readouterr().out)
     assert payload["changes"][0]["applied"] is True
     assert payload["diff"]["summary"]["verdict"] == "improved"
@@ -242,10 +248,7 @@ def test_simulate_require_improvement(example_feed):
         == EXIT_FINDINGS
     )
     # A change the tool cannot apply is a usage error, not a silent no-op.
-    assert (
-        main(["simulate", str(example_feed), "--remove", "member_of:u-user->g-da"])
-        == EXIT_USAGE
-    )
+    assert main(["simulate", str(example_feed), "--remove", "member_of:u-user->g-da"]) == EXIT_USAGE
 
 
 def test_explain_account(example_feed, capsys):
@@ -274,9 +277,10 @@ def test_explain_markdown_file(example_feed, tmp_path):
 
 def test_simulate_saves_the_patched_feed(example_feed, tmp_path):
     target = tmp_path / "patched.json"
-    assert main(
-        ["simulate", str(example_feed), "--mfa", "u-admin", "--save-patched", str(target)]
-    ) == EXIT_OK
+    assert (
+        main(["simulate", str(example_feed), "--mfa", "u-admin", "--save-patched", str(target)])
+        == EXIT_OK
+    )
     payload = json.loads(target.read_text(encoding="utf-8"))
     account = next(a for a in payload["accounts"] if a["id"] == "u-admin")
     assert account["mfa"] is True

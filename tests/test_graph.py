@@ -52,9 +52,7 @@ def test_protocol_weight_uses_the_cheapest_path(base_feed):
     base_feed["hosts"][1]["exposed_rdp"] = True
     base_feed["hosts"][1]["exposed_smb"] = True
     graph = MobilityGraph(Feed.from_dict(base_feed))
-    edge = next(
-        e for e in graph.edges if e.type == EDGE_REACH_HOST and e.dst == "h-file"
-    )
+    edge = next(e for e in graph.edges if e.type == EDGE_REACH_HOST and e.dst == "h-file")
     assert edge.via == "RDP/SMB"
     assert edge.weight == pytest.approx(1.5)  # smb is cheaper than rdp
     assert edge.detail["protocols"] == ["rdp", "smb"]
@@ -131,9 +129,7 @@ def test_no_tier_fields_means_no_violation(base_feed):
 
 
 def test_nested_groups_produce_group_edges(base_feed):
-    base_feed["groups"].append(
-        {"id": "g-child", "members": ["u-user"]}
-    )
+    base_feed["groups"].append({"id": "g-child", "members": ["u-user"]})
     base_feed["groups"][0]["members"].append("g-child")
     graph = MobilityGraph(Feed.from_dict(base_feed))
     keys = edge_keys(graph)
@@ -181,9 +177,7 @@ def test_kind_of(graph):
 def test_self_referencing_group_member_is_skipped(base_feed):
     base_feed["groups"][0]["members"].append("g-da")
     graph = MobilityGraph(Feed.from_dict(base_feed))
-    assert not any(
-        e.type == EDGE_MEMBER_OF and e.src == "g-da" for e in graph.edges
-    )
+    assert not any(e.type == EDGE_MEMBER_OF and e.src == "g-da" for e in graph.edges)
 
 
 def test_host_sensitive_flag_marks_default_target(base_feed):

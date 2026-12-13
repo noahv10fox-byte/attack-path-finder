@@ -171,9 +171,7 @@ def build_plan(
         cumulative += len(closed)
 
         closed_keys = {edge.key for path in closed for edge in path.edges}
-        involved = [
-            edge for edge in edges_by_unit.get(best, []) if edge.key in closed_keys
-        ]
+        involved = [edge for edge in edges_by_unit.get(best, []) if edge.key in closed_keys]
         if best[0] == "local_admin":
             # The cause is the local admin right; the admin_access_share edges are
             # its consequence. Report and apply the cause, so one removal does not
@@ -231,9 +229,10 @@ def plan_removals(plan: Plan) -> List[str]:
     stripped_hosts = {edge["dst"] for edge in edges if edge["type"] == EDGE_LOCAL_ADMIN}
     specs: List[str] = []
     for edge in edges:
-        if edge["type"] == EDGE_ADMIN_SHARE and edge.get("detail", {}).get(
-            "host"
-        ) in stripped_hosts:
+        if (
+            edge["type"] == EDGE_ADMIN_SHARE
+            and edge.get("detail", {}).get("host") in stripped_hosts
+        ):
             continue
         spec = "{}:{}->{}".format(edge["type"], edge["src"], edge["dst"])
         if spec not in specs:

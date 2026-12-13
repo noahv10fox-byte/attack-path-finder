@@ -87,7 +87,7 @@ apf stats examples/posture.json
 apf run examples/posture.json
 
 # 4. One identity, two crown jewels
-apf run examples/posture.json --start u-maria --target s-finance s-hr
+apf run examples/posture.json --start u-maria --target s-finance --target s-hr
 
 # 5. What changed since last week, and did it help?
 apf diff examples/posture.json examples/posture-improved.json
@@ -219,12 +219,14 @@ days", say — override exactly one method:
 ```python
 from attack_path_finder import MobilityGraph, ScoringProfile, analyze
 
+
 class MyProfile(ScoringProfile):
     def score_account(self, account_id, account, graph):
         score = super().score_account(account_id, account, graph)
         if account.get("adminCount") and account.get("stale_days", 0) > 90:
             return Score(10.0, score.reasons + ("stale admin",), score.factors)
         return score
+
 
 analysis = analyze(feed, MyProfile.default())
 ```
@@ -501,6 +503,17 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ruff check .
 ```
+
+## Publicar una versión
+
+1. Actualiza la versión en `pyproject.toml` y en `src/attack_path_finder/_version.py`.
+2. Actualiza `CHANGELOG.md`.
+3. Ejecuta las comprobaciones: `ruff check .`, `ruff format --check .`, `mypy src`,
+   `pytest --cov=attack_path_finder --cov-fail-under=85`.
+4. Commit y push a `main`.
+5. Crea y sube el tag: `git tag v<version> && git push origin v<version>`.
+6. El workflow `release.yml` comprueba la versión contra `pyproject.toml`,
+   construye wheel y sdist, y crea la release de GitHub con ambos artefactos.
 
 ## License
 

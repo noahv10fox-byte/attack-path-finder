@@ -98,8 +98,9 @@ def pill(level: str) -> str:
 
 def cards(pairs: Sequence[Tuple[str, Any]]) -> str:
     rendered = [
-        '<div class="card"><div class="label">{}</div>'
-        '<div class="value">{}</div></div>'.format(esc(label), esc(value))
+        '<div class="card"><div class="label">{}</div><div class="value">{}</div></div>'.format(
+            esc(label), esc(value)
+        )
         for label, value in pairs
     ]
     return '<div class="cards">{}</div>'.format("".join(rendered))
@@ -113,12 +114,12 @@ def meta(pairs: Sequence[Tuple[str, Any]]) -> str:
     return '<div class="meta">{}</div>'.format(rows)
 
 
-def table(
-    headers: Sequence[Tuple[str, str]], rows: Sequence[Sequence[str]]
-) -> str:
+def table(headers: Sequence[Tuple[str, str]], rows: Sequence[Sequence[str]]) -> str:
     """``headers`` is (label, css-class) so numeric columns can be right-aligned."""
     head = "".join(
-        '<th class="{}">{}</th>'.format(css, esc(label)) if css else "<th>{}</th>".format(esc(label))
+        '<th class="{}">{}</th>'.format(css, esc(label))
+        if css
+        else "<th>{}</th>".format(esc(label))
         for label, css in headers
     )
     body = "".join(
@@ -140,14 +141,10 @@ def _accepted(finding: Finding, waivers: Optional[WaiverOutcome]) -> str:
     if waiver is None:
         return ""
     until = " until {}".format(waiver.expires) if waiver.expires else ""
-    return '<div class="accepted">accepted{} — {}</div>'.format(
-        esc(until), esc(waiver.reason)
-    )
+    return '<div class="accepted">accepted{} — {}</div>'.format(esc(until), esc(waiver.reason))
 
 
-def analysis_html(
-    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
-) -> str:
+def analysis_html(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) -> str:
     counts = analysis.findings.counts()
     stats = analysis.graph.stats()
     worst = analysis.findings.worst() or "none"
@@ -188,8 +185,9 @@ def analysis_html(
                 ),
                 (
                     "Risk levels",
-                    "critical {critical} · high {high} · medium {medium} · "
-                    "low {low}".format(**counts),
+                    "critical {critical} · high {high} · medium {medium} · low {low}".format(
+                        **counts
+                    ),
                 ),
             ]
         )
@@ -286,9 +284,7 @@ def analysis_html(
             esc(analysis.version), esc(analysis.profile.name)
         )
     )
-    return page(
-        "Attack Path Finder — {}".format(analysis.feed.source or "report"), body
-    )
+    return page("Attack Path Finder — {}".format(analysis.feed.source or "report"), body)
 
 
 def diff_html(diff: DiffResult) -> str:
@@ -391,11 +387,7 @@ def diff_html(diff: DiffResult) -> str:
             )
         )
 
-    resolved = [
-        entry
-        for category in diff.findings
-        for entry in diff.findings[category]["removed"]
-    ]
+    resolved = [entry for category in diff.findings for entry in diff.findings[category]["removed"]]
     if resolved:
         body.append("<h2>Findings resolved</h2>")
         body.append(

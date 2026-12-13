@@ -25,8 +25,14 @@ def test_init_refuses_overwrite_without_force(tmp_path):
 def test_merge_combines_feeds(tmp_path):
     a = tmp_path / "a.json"
     b = tmp_path / "b.json"
-    a.write_text(json.dumps({"accounts": [{"id": "u1"}], "hosts": [], "groups": [], "shares": []}), encoding="utf-8")
-    b.write_text(json.dumps({"accounts": [{"id": "u2"}], "hosts": [], "groups": [], "shares": []}), encoding="utf-8")
+    a.write_text(
+        json.dumps({"accounts": [{"id": "u1"}], "hosts": [], "groups": [], "shares": []}),
+        encoding="utf-8",
+    )
+    b.write_text(
+        json.dumps({"accounts": [{"id": "u2"}], "hosts": [], "groups": [], "shares": []}),
+        encoding="utf-8",
+    )
     out = tmp_path / "m.json"
     code = main(["merge", str(a), str(b), "-o", str(out)])
     assert code == 0
@@ -67,7 +73,16 @@ def test_explain_all_json():
     env = dict(os.environ)
     env["PYTHONPATH"] = "src"
     out = subprocess.check_output(
-        [sys.executable, "-m", "attack_path_finder.cli", "explain", "examples/posture.json", "--all", "--format", "json"],
+        [
+            sys.executable,
+            "-m",
+            "attack_path_finder.cli",
+            "explain",
+            "examples/posture.json",
+            "--all",
+            "--format",
+            "json",
+        ],
         cwd=".",
         env=env,
     )
@@ -81,6 +96,7 @@ def test_completions_bash():
     import io
 
     from attack_path_finder.cli import main
+
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         code = main(["completions", "bash"])

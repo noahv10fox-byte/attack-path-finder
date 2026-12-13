@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "attack-path-finder"
-version = "1.6.9"
+version = "1.6.10"
 description = "Posture-based lateral-movement and attack-path analysis over authorized AD, asset and scan exports. Answers: if an attacker has X, what can they reach?"
 readme = "README.md"
 license = "MIT"
@@ -36,7 +36,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "pytest-cov>=4.1", "ruff>=0.4"]
+dev = ["pytest>=7.4", "pytest-cov>=4.1", "ruff>=0.4", "mypy>=1.8"]
 
 [project.scripts]
 apf = "attack_path_finder.cli:main"
@@ -68,3 +68,6 @@ ignore = ["UP006", "UP032", "UP035", "UP045"]
 [tool.coverage.run]
 source = ["attack_path_finder"]
 branch = true
+
+[tool.coverage.report]
+fail_under = 85

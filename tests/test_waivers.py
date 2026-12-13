@@ -86,9 +86,7 @@ def test_unknown_key_is_rejected():
 
 def test_duplicate_pattern_is_rejected():
     with pytest.raises(WaiverError) as info:
-        parse_waivers(
-            [{"id": "APF-X", "reason": "a"}, {"id": "APF-X", "reason": "b"}]
-        )
+        parse_waivers([{"id": "APF-X", "reason": "a"}, {"id": "APF-X", "reason": "b"}])
     assert "duplicate" in str(info.value)
 
 
@@ -178,7 +176,9 @@ def test_outcome_payload(base_feed):
     from attack_path_finder.feed import Feed
 
     analysis = analyze(Feed.from_dict(base_feed))
-    outcome = apply_waivers(analysis.findings.flat(), [Waiver(id="APF-*", reason="all")], today=TODAY)
+    outcome = apply_waivers(
+        analysis.findings.flat(), [Waiver(id="APF-*", reason="all")], today=TODAY
+    )
     payload = outcome.to_dict()
     assert payload["today"] == "2026-12-07"
     assert payload["suppressed"] >= 1
@@ -239,9 +239,7 @@ def test_cli_expired_waiver_restores_the_gate(example_feed, tmp_path, capsys):
 
 
 def test_cli_json_payload_marks_suppressed(example_feed, tmp_path, capsys):
-    waivers = write(
-        tmp_path, {"waivers": [{"id": "APF-EXCESS-svc-backup", "reason": "legacy"}]}
-    )
+    waivers = write(tmp_path, {"waivers": [{"id": "APF-EXCESS-svc-backup", "reason": "legacy"}]})
     assert (
         main(
             [
@@ -258,8 +256,7 @@ def test_cli_json_payload_marks_suppressed(example_feed, tmp_path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["summary"]["suppressed"] == 1
     entry = next(
-        f for f in payload["findings"]["excessive_privilege"]
-        if f["id"] == "APF-EXCESS-svc-backup"
+        f for f in payload["findings"]["excessive_privilege"] if f["id"] == "APF-EXCESS-svc-backup"
     )
     assert entry["suppressed"]["reason"] == "legacy"
     assert payload["summary"]["risk_levels_active"]["total"] == (
@@ -268,12 +265,9 @@ def test_cli_json_payload_marks_suppressed(example_feed, tmp_path, capsys):
 
 
 def test_cli_sarif_suppressions(example_feed, tmp_path, capsys):
-    waivers = write(
-        tmp_path, {"waivers": [{"id": "APF-EXCESS-svc-backup", "reason": "legacy"}]}
-    )
+    waivers = write(tmp_path, {"waivers": [{"id": "APF-EXCESS-svc-backup", "reason": "legacy"}]})
     assert (
-        main(["run", str(example_feed), "--format", "sarif", "--suppress", str(waivers)])
-        == EXIT_OK
+        main(["run", str(example_feed), "--format", "sarif", "--suppress", str(waivers)]) == EXIT_OK
     )
     document = json.loads(capsys.readouterr().out)
     results = document["runs"][0]["results"]

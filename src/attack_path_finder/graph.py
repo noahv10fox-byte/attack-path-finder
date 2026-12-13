@@ -223,11 +223,7 @@ class MobilityGraph:
         return node_id
 
     def tier_of(self, node_id: str) -> Optional[int]:
-        payload = (
-            self.accounts.get(node_id)
-            or self.hosts.get(node_id)
-            or self.shares.get(node_id)
-        )
+        payload = self.accounts.get(node_id) or self.hosts.get(node_id) or self.shares.get(node_id)
         if not payload:
             return None
         tier = payload.get("tier")
@@ -260,9 +256,7 @@ class MobilityGraph:
                     edge_type = EDGE_NESTED_GROUP
                 if target is None or target == group_id:
                     continue
-                privileged = edge_type == EDGE_MEMBER_OF and bool(
-                    group.get("is_high_privilege")
-                )
+                privileged = edge_type == EDGE_MEMBER_OF and bool(group.get("is_high_privilege"))
                 weight = (
                     self._edge_weight("member_of_privileged")
                     if privileged
@@ -327,9 +321,7 @@ class MobilityGraph:
         """Modelled protocols for a host: declared first, then exposure flags."""
         declared = host.get("reachable_via")
         if isinstance(declared, list) and declared:
-            protocols = sorted(
-                {str(p).lower() for p in declared if isinstance(p, str)}
-            )
+            protocols = sorted({str(p).lower() for p in declared if isinstance(p, str)})
             return protocols or ["other"]
         protocols = []
         if host.get("exposed_rdp"):
@@ -597,9 +589,7 @@ class MobilityGraph:
         limits = self.profile.limits
         depth_limit = int(max_depth if max_depth is not None else limits["max_depth"])
         path_limit = int(max_paths if max_paths is not None else limits["max_paths_per_start"])
-        budget = int(
-            max_expansions if max_expansions is not None else limits["max_expansions"]
-        )
+        budget = int(max_expansions if max_expansions is not None else limits["max_expansions"])
 
         result = PathResult()
         if start not in self._kind or start in targets or depth_limit < 1:
@@ -612,9 +602,7 @@ class MobilityGraph:
         # claim it closed a route it did not, and made a plan unreachable in
         # practice. The edge sequence is the honest identity of a route.
         found: Dict[Tuple[Tuple[str, str, str], ...], Path] = {}
-        stack: List[Tuple[str, Tuple[str, ...], Tuple[Edge, ...]]] = [
-            (start, (start,), ())
-        ]
+        stack: List[Tuple[str, Tuple[str, ...], Tuple[Edge, ...]]] = [(start, (start,), ())]
         while stack:
             if result.expansions >= budget:
                 result.budget_exhausted = True
@@ -725,8 +713,7 @@ class MobilityGraph:
 
         participation = self.path_participation(all_paths)
         per_start_total: Dict[str, int] = {
-            start: len({p.signature for p in result.paths})
-            for start, result in results.items()
+            start: len({p.signature for p in result.paths}) for start, result in results.items()
         }
         per_start_hits: Dict[Tuple[str, str, str], Dict[str, int]] = {}
         for start, result in results.items():
@@ -762,8 +749,14 @@ class MobilityGraph:
                     "action": self.edge_action(edge),
                 }
             )
-        ranked.sort(key=lambda item: (-item["paths_closed"], item["edge"]["src"],
-                                     item["edge"]["type"], item["edge"]["dst"]))
+        ranked.sort(
+            key=lambda item: (
+                -item["paths_closed"],
+                item["edge"]["src"],
+                item["edge"]["type"],
+                item["edge"]["dst"],
+            )
+        )
         return ranked[:limit] if limit > 0 else ranked
 
     @staticmethod
@@ -796,8 +789,13 @@ class MobilityGraph:
         findings: List[Dict[str, Any]] = []
         seen: Set[Tuple[str, str]] = set()
         for edge in self.edges:
-            if edge.type not in (EDGE_REACH_HOST, EDGE_LOCAL_ADMIN, EDGE_ACCESS_SHARE,
-                                 EDGE_ADMIN_SHARE, EDGE_ACL_CONTROL):
+            if edge.type not in (
+                EDGE_REACH_HOST,
+                EDGE_LOCAL_ADMIN,
+                EDGE_ACCESS_SHARE,
+                EDGE_ADMIN_SHARE,
+                EDGE_ACL_CONTROL,
+            ):
                 continue
             src_tier = self.tier_of(edge.src)
             dst_tier = self.tier_of(edge.dst)
@@ -814,9 +812,7 @@ class MobilityGraph:
                 level = "medium"
             else:  # pragma: no cover - gap is always >= 1 here
                 level = "low"
-            direction = (
-                "credential_exposure" if src_tier < dst_tier else "privilege_escalation"
-            )
+            direction = "credential_exposure" if src_tier < dst_tier else "privilege_escalation"
             findings.append(
                 {
                     "source": edge.src,
@@ -828,8 +824,9 @@ class MobilityGraph:
                     "risk_level": level,
                 }
             )
-        findings.sort(key=lambda f: (RISK_LEVELS.index(f["risk_level"]) * -1, f["source"],
-                                     f["target"]))
+        findings.sort(
+            key=lambda f: (RISK_LEVELS.index(f["risk_level"]) * -1, f["source"], f["target"])
+        )
         return findings
 
     def stats(self) -> Dict[str, Any]:
@@ -837,9 +834,7 @@ class MobilityGraph:
         by_type = Counter(edge.type for edge in self.edges)
         destinations = {edge.dst for edge in self.edges}
         orphans = sorted(
-            node
-            for node in self._kind
-            if not self.outgoing(node) and node not in destinations
+            node for node in self._kind if not self.outgoing(node) and node not in destinations
         )
         return {
             "accounts": len(self.accounts),

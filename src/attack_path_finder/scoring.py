@@ -188,9 +188,7 @@ class ScoringProfile:
         for name in ("max_depth", "max_paths_per_start", "max_expansions", "choke_points"):
             value = limits.get(name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-                raise ProfileError(
-                    "profile.limits.{} must be a non-negative integer".format(name)
-                )
+                raise ProfileError("profile.limits.{} must be a non-negative integer".format(name))
         if limits["max_depth"] < 1:
             raise ProfileError("profile.limits.max_depth must be at least 1")
 
@@ -238,9 +236,7 @@ class ScoringProfile:
         if isinstance(value, dict):
             if key is None:
                 raise ProfileError(
-                    "edge weight {!r} needs a key; expected one of {}".format(
-                        kind, sorted(value)
-                    )
+                    "edge weight {!r} needs a key; expected one of {}".format(kind, sorted(value))
                 )
             if key in value:
                 return float(value[key])
@@ -285,8 +281,7 @@ class ScoringProfile:
 
     # -- the override point ------------------------------------------------
 
-    def score_account(self, account_id: str, account: Mapping[str, Any],
-                      graph: Any) -> Score:
+    def score_account(self, account_id: str, account: Mapping[str, Any], graph: Any) -> Score:
         """Score one identity.
 
         Override this (subclass and pass the instance to the graph) when your AD
@@ -299,9 +294,7 @@ class ScoringProfile:
         if account.get("is_admin") or account.get("ticket_granting"):
             reasons.append("privileged identity")
         if not account.get("mfa"):
-            reasons.append(
-                "no MFA" if account.get("mfa") is False else "MFA state not confirmed"
-            )
+            reasons.append("no MFA" if account.get("mfa") is False else "MFA state not confirmed")
         groups = graph.high_privilege_groups_for(account_id)
         if groups:
             reasons.append("member of high-privilege group(s): {}".format(", ".join(groups)))
@@ -328,9 +321,7 @@ class ScoringProfile:
             self.weight("account", "high_privilege_group") if groups else 0.0
         )
         factors["credential_reuse"] = (
-            self.weight("account", "credential_reuse")
-            if account.get("reused_credentials")
-            else 0.0
+            self.weight("account", "credential_reuse") if account.get("reused_credentials") else 0.0
         )
         factors["delegation"] = (
             self.weight("account", "delegation") if account.get("can_delegate") else 0.0
@@ -390,9 +381,7 @@ class ScoringProfile:
         factors["gpo_weaknesses"] = (
             self.weight("host", "gpo_weaknesses") if host.get("gpo_weaknesses") else 0.0
         )
-        factors["tier0"] = (
-            self.weight("host", "tier0") if host.get("tier") == 0 else 0.0
-        )
+        factors["tier0"] = self.weight("host", "tier0") if host.get("tier") == 0 else 0.0
         factors["many_reachable_accounts"] = (
             self.weight("host", "many_reachable_accounts") if len(reachable) >= 3 else 0.0
         )

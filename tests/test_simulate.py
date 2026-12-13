@@ -40,9 +40,7 @@ def test_disable_service_removes_reach_edges(base_feed):
 
 def test_disable_service_updates_declared_protocols(base_feed):
     base_feed["hosts"][1]["reachable_via"] = ["rdp", "smb"]
-    patched, changes = apply_patches(
-        feed_dict(base_feed), disabled_services=["h-file:smb"]
-    )
+    patched, changes = apply_patches(feed_dict(base_feed), disabled_services=["h-file:smb"])
     host = next(h for h in patched.hosts if h["id"] == "h-file")
     assert host["reachable_via"] == ["rdp"]
     assert host["exposed_smb"] is False
@@ -82,9 +80,7 @@ def test_remove_local_admin_edge_also_strips_share_access(base_feed):
 
 
 def test_remove_admin_share_edge_edits_the_host(base_feed):
-    result = simulate(
-        feed_dict(base_feed), remove_edges=["admin_access_share:u-user->s-data"]
-    )
+    result = simulate(feed_dict(base_feed), remove_edges=["admin_access_share:u-user->s-data"])
     assert result.changes[0].applied
     host = next(h for h in result.patched_feed.hosts if h["id"] == "h-file")
     assert host["local_admin_accounts"] == []

@@ -183,9 +183,7 @@ def from_bloodhound(payload: Any) -> Tuple[Feed, ConversionReport]:
         src = _node_id(src_raw) if not isinstance(src_raw, str) else src_raw
         dst = _node_id(dst_raw) if not isinstance(dst_raw, str) else dst_raw
         if not src or not dst:
-            report.dropped.append(
-                "dropped edge without source or destination: {}".format(kind_raw)
-            )
+            report.dropped.append("dropped edge without source or destination: {}".format(kind_raw))
             continue
         if src not in id_kind or dst not in id_kind:
             report.dropped.append(

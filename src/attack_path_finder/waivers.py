@@ -113,8 +113,7 @@ class WaiverOutcome:
             "today": self.today,
             "suppressed": self.suppressed,
             "waived": {
-                finding_id: waiver.to_dict()
-                for finding_id, waiver in sorted(self.waived.items())
+                finding_id: waiver.to_dict() for finding_id, waiver in sorted(self.waived.items())
             },
             "expired": [waiver.to_dict() for waiver in self.expired],
             "unused": [waiver.to_dict() for waiver in self.unused],
@@ -149,7 +148,9 @@ def parse_waivers(payload: Any, source: str = "<memory>") -> List[Waiver]:
     else:
         entries = payload
     if entries is None:
-        raise WaiverError("{}: expected a list of waivers or an object with 'waivers'".format(source))
+        raise WaiverError(
+            "{}: expected a list of waivers or an object with 'waivers'".format(source)
+        )
     if not isinstance(entries, list):
         raise WaiverError("{}: 'waivers' must be a list".format(source))
     if len(entries) > MAX_WAIVERS:
@@ -165,9 +166,7 @@ def parse_waivers(payload: Any, source: str = "<memory>") -> List[Waiver]:
             raise WaiverError("{}: must be an object".format(where))
         unknown = sorted(set(entry) - _ALLOWED_KEYS)
         if unknown:
-            raise WaiverError(
-                "{}: unknown key(s) {}".format(where, ", ".join(unknown))
-            )
+            raise WaiverError("{}: unknown key(s) {}".format(where, ", ".join(unknown)))
         pattern = _require_text(entry, "id", where)
         if pattern in seen:
             raise WaiverError("{}: duplicate id pattern {!r}".format(where, pattern))
@@ -232,18 +231,14 @@ def apply_waivers(
     return outcome
 
 
-def active_findings(
-    findings: Sequence[Finding], outcome: Optional[WaiverOutcome]
-) -> List[Finding]:
+def active_findings(findings: Sequence[Finding], outcome: Optional[WaiverOutcome]) -> List[Finding]:
     """Findings a gate should still fail on."""
     if outcome is None:
         return list(findings)
     return [finding for finding in findings if not outcome.is_suppressed(finding.id)]
 
 
-def worst_active(
-    findings: Sequence[Finding], outcome: Optional[WaiverOutcome]
-) -> Optional[str]:
+def worst_active(findings: Sequence[Finding], outcome: Optional[WaiverOutcome]) -> Optional[str]:
     from .scoring import RISK_LEVELS
 
     levels = [finding.severity_index for finding in active_findings(findings, outcome)]

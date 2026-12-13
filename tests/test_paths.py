@@ -164,23 +164,21 @@ def test_removing_one_relationship_leaves_the_other_route():
     assert types == {"can_access_share", "admin_access_share"}
 
     without_admin = MobilityGraph(Feed.from_dict(feed(admin=False, acl=True)))
-    assert [
-        p.edges[-1].type for p in without_admin.paths_from("u-user", {"s-data"}).paths
-    ] == ["can_access_share"]
+    assert [p.edges[-1].type for p in without_admin.paths_from("u-user", {"s-data"}).paths] == [
+        "can_access_share"
+    ]
 
     without_acl = MobilityGraph(Feed.from_dict(feed(admin=True, acl=False)))
-    assert [
-        p.edges[-1].type for p in without_acl.paths_from("u-user", {"s-data"}).paths
-    ] == ["admin_access_share"]
+    assert [p.edges[-1].type for p in without_acl.paths_from("u-user", {"s-data"}).paths] == [
+        "admin_access_share"
+    ]
 
 
 def test_all_paths_shares_one_budget(rich_feed):
     graph = graph_for(rich_feed)
     results = graph.all_paths(["a-ops", "a-user", "a-admin"], {"s-payroll"})
     assert set(results) == {"a-ops", "a-user", "a-admin"}
-    exhausted = graph.all_paths(
-        ["a-ops", "a-user"], {"s-payroll"}, max_expansions=2
-    )
+    exhausted = graph.all_paths(["a-ops", "a-user"], {"s-payroll"}, max_expansions=2)
     assert any(result.truncated for result in exhausted.values())
 
 

@@ -94,7 +94,8 @@ CONTROLS: Dict[str, Control] = {
         "CRED_ROTATE", "Rotate the credential and remove every stored copy", "low"
     ),
     "DELEGATION": Control(
-        "DELEGATION", "Remove unconstrained delegation; scope constrained delegation to one service",
+        "DELEGATION",
+        "Remove unconstrained delegation; scope constrained delegation to one service",
         "high",
     ),
     "ACL": Control(

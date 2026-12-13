@@ -27,15 +27,53 @@ EXAMPLE = ROOT / "examples" / "posture.json"
 def base_feed():
     return {
         "accounts": [
-            {"id": "u-admin", "name": "admin", "type": "domain_admin", "tier": 0, "mfa": False, "is_admin": True},
+            {
+                "id": "u-admin",
+                "name": "admin",
+                "type": "domain_admin",
+                "tier": 0,
+                "mfa": False,
+                "is_admin": True,
+            },
             {"id": "u-user", "name": "user", "type": "domain_user", "tier": 2, "mfa": True},
         ],
         "hosts": [
-            {"id": "h-dc", "name": "DC", "tier": 0, "exposed_smb": True, "reachable_accounts": ["u-admin"]},
-            {"id": "h-file", "name": "FILE", "tier": 1, "exposed_smb": True, "local_admin_accounts": ["u-user"], "reachable_accounts": ["u-user", "u-admin"], "crown_jewel": True},
+            {
+                "id": "h-dc",
+                "name": "DC",
+                "tier": 0,
+                "exposed_smb": True,
+                "reachable_accounts": ["u-admin"],
+            },
+            {
+                "id": "h-file",
+                "name": "FILE",
+                "tier": 1,
+                "exposed_smb": True,
+                "local_admin_accounts": ["u-user"],
+                "reachable_accounts": ["u-user", "u-admin"],
+                "crown_jewel": True,
+            },
         ],
-        "groups": [{"id": "g-da", "name": "DOMAIN ADMINS", "is_high_privilege": True, "members": ["u-admin"]}],
-        "shares": [{"id": "s-data", "path": "\\\\FILE\\data", "host": "h-file", "allowed_accounts": ["u-user", "u-admin"], "permissions": "read_write", "sensitive": True, "crown_jewel": True}],
+        "groups": [
+            {
+                "id": "g-da",
+                "name": "DOMAIN ADMINS",
+                "is_high_privilege": True,
+                "members": ["u-admin"],
+            }
+        ],
+        "shares": [
+            {
+                "id": "s-data",
+                "path": "\\\\FILE\\data",
+                "host": "h-file",
+                "allowed_accounts": ["u-user", "u-admin"],
+                "permissions": "read_write",
+                "sensitive": True,
+                "crown_jewel": True,
+            }
+        ],
     }
 
 
@@ -160,6 +198,7 @@ def test_graph_html_max_nodes_enforced():
     import pytest as _pytest
 
     from attack_path_finder.graph_export import render as r
+
     g = MobilityGraph(Feed.from_dict(json.loads(EXAMPLE.read_text())))
     with _pytest.raises(ValueError):
         r(g, "html", max_nodes=1)
@@ -167,6 +206,7 @@ def test_graph_html_max_nodes_enforced():
 
 def test_graph_html_focus():
     import io
+
     io.StringIO()
     # just ensure focus path doesn't error
     code = main(["graph", str(EXAMPLE), "--format", "html", "--focus", "u-admin", "--depth", "2"])

@@ -124,6 +124,7 @@ class Feed:
             # Keep the offending value so validation can report it instead of
             # the tool pretending the metadata was simply absent.
             extra["metadata"] = metadata
+
         # Preserve the original value's type so validation can report a
         # non-list section (E_SECTION_TYPE) instead of silently coercing an
         # empty/malformed container into an empty list.
@@ -191,9 +192,7 @@ def load_feed(path: str | Path) -> Feed:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise FeedError(
-            "feed is not valid JSON (line {}, column {}): {}".format(
-                exc.lineno, exc.colno, exc.msg
-            )
+            "feed is not valid JSON (line {}, column {}): {}".format(exc.lineno, exc.colno, exc.msg)
         ) from exc
     except RecursionError as exc:
         # Deeply nested arrays are a cheap way to exhaust the stack in a parser.
@@ -412,9 +411,7 @@ def _ref_list(
     if not isinstance(value, list):
         error(
             "E_FIELD_TYPE",
-            "{}.{} must be a list of ids, got {}".format(
-                where, field_name, type(value).__name__
-            ),
+            "{}.{} must be a list of ids, got {}".format(where, field_name, type(value).__name__),
             where,
         )
         return
@@ -439,8 +436,9 @@ def _tier(item: Dict[str, Any], where: str, error: Any) -> None:
         error("E_FIELD_TYPE", "{}.tier must be an integer 0-3".format(where), where)
 
 
-def _check_controlled_by(item: Dict[str, Any], where: str, known: Dict[str, str],
-                          error: Any, warn: Any) -> None:
+def _check_controlled_by(
+    item: Dict[str, Any], where: str, known: Dict[str, str], error: Any, warn: Any
+) -> None:
     """Validate an asserted ACL/control grant list on an entity."""
     value = item.get("controlled_by")
     if value is None:
@@ -455,26 +453,50 @@ def _check_controlled_by(item: Dict[str, Any], where: str, known: Dict[str, str]
     for entry in value:
         if isinstance(entry, str):
             if entry.lower() not in principals:
-                warn("W_UNKNOWN_REF", "{}.controlled_by references unknown id {!r}".format(
-                    where, entry), where)
+                warn(
+                    "W_UNKNOWN_REF",
+                    "{}.controlled_by references unknown id {!r}".format(where, entry),
+                    where,
+                )
             continue
         if isinstance(entry, dict):
-            principal = entry.get("principal") or entry.get("src") or entry.get("account") or entry.get("id")
+            principal = (
+                entry.get("principal")
+                or entry.get("src")
+                or entry.get("account")
+                or entry.get("id")
+            )
             if not isinstance(principal, str):
-                error("E_FIELD_TYPE", "{}.controlled_by[].principal must be a string".format(where), where)
+                error(
+                    "E_FIELD_TYPE",
+                    "{}.controlled_by[].principal must be a string".format(where),
+                    where,
+                )
                 continue
             if principal.lower() not in principals:
-                warn("W_UNKNOWN_REF", "{}.controlled_by references unknown id {!r}".format(
-                    where, principal), where)
+                warn(
+                    "W_UNKNOWN_REF",
+                    "{}.controlled_by references unknown id {!r}".format(where, principal),
+                    where,
+                )
             permission = entry.get("permission") or entry.get("kind") or entry.get("type")
             if permission is not None and not isinstance(permission, str):
-                error("E_FIELD_TYPE", "{}.controlled_by[].permission must be a string".format(where), where)
+                error(
+                    "E_FIELD_TYPE",
+                    "{}.controlled_by[].permission must be a string".format(where),
+                    where,
+                )
             continue
-        error("E_FIELD_TYPE", "{}.controlled_by entries must be strings or objects".format(where), where)
+        error(
+            "E_FIELD_TYPE",
+            "{}.controlled_by entries must be strings or objects".format(where),
+            where,
+        )
 
 
-def _check_accounts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any,
-                    warn: Any) -> None:
+def _check_accounts(
+    items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any, warn: Any
+) -> None:
     for index, account in items:
         where = "accounts[{}]".format(index)
         for flag in (
@@ -492,19 +514,27 @@ def _check_accounts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, err
         _check_controlled_by(account, where, known, error, warn)
 
 
-def _check_hosts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any,
-                 warn: Any) -> None:
+def _check_hosts(
+    items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any, warn: Any
+) -> None:
     accounts = known["accounts"]
     for index, host in items:
         where = "hosts[{}]".format(index)
-        for flag in ("exposed_rdp", "exposed_smb", "exposed_winrm",
-                     "stored_creds_files", "gpo_weaknesses"):
+        for flag in (
+            "exposed_rdp",
+            "exposed_smb",
+            "exposed_winrm",
+            "stored_creds_files",
+            "gpo_weaknesses",
+        ):
             _bool_field(host, flag, where, error)
         _tier(host, where, error)
-        _ref_list(host.get("reachable_accounts"), accounts, where, "reachable_accounts",
-                  error, warn)
-        _ref_list(host.get("local_admin_accounts"), accounts, where, "local_admin_accounts",
-                  error, warn)
+        _ref_list(
+            host.get("reachable_accounts"), accounts, where, "reachable_accounts", error, warn
+        )
+        _ref_list(
+            host.get("local_admin_accounts"), accounts, where, "local_admin_accounts", error, warn
+        )
         _check_controlled_by(host, where, known, error, warn)
         if "reachable_via" in host:
             allowed = {"rdp", "smb", "winrm", "other"}
@@ -514,22 +544,23 @@ def _check_hosts(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error:
             ):
                 error(
                     "E_FIELD_TYPE",
-                    "{}.reachable_via must be a list drawn from {}".format(
-                        where, sorted(allowed)
-                    ),
+                    "{}.reachable_via must be a list drawn from {}".format(where, sorted(allowed)),
                     where,
                 )
 
 
-def _check_shares(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any,
-                  warn: Any) -> None:
+def _check_shares(
+    items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any, warn: Any
+) -> None:
     for index, share in items:
         where = "shares[{}]".format(index)
         _bool_field(share, "sensitive", where, error)
-        _ref_list(share.get("allowed_accounts"), known["accounts"], where,
-                  "allowed_accounts", error, warn)
-        _ref_list(share.get("allowed_groups"), known["groups"], where,
-                  "allowed_groups", error, warn)
+        _ref_list(
+            share.get("allowed_accounts"), known["accounts"], where, "allowed_accounts", error, warn
+        )
+        _ref_list(
+            share.get("allowed_groups"), known["groups"], where, "allowed_groups", error, warn
+        )
         if share.get("host") is not None:
             _ref(share["host"], known["hosts"], where, "host", error, warn)
         _check_controlled_by(share, where, known, error, warn)
@@ -551,8 +582,9 @@ def _check_shares(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error
             )
 
 
-def _check_groups(items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any,
-                  warn: Any) -> None:
+def _check_groups(
+    items: Iterable[Tuple[int, Dict[str, Any]]], known: Any, error: Any, warn: Any
+) -> None:
     members_known = dict(known["accounts"])
     members_known.update(known["groups"])
     for index, group in items:
@@ -605,9 +637,7 @@ def _check_group_cycles(
                 if colour[child] == GREY:
                     error(
                         "E_GROUP_CYCLE",
-                        "group nesting cycle through {!r}".format(
-                            group_ids.get(child, child)
-                        ),
+                        "group nesting cycle through {!r}".format(group_ids.get(child, child)),
                         "groups",
                     )
                     return
@@ -621,8 +651,9 @@ def _check_group_cycles(
                 stack.pop()
 
 
-def iter_references(hosts: Iterable[Dict[str, Any]],
-                    shares: Iterable[Dict[str, Any]]) -> Iterator[str]:
+def iter_references(
+    hosts: Iterable[Dict[str, Any]], shares: Iterable[Dict[str, Any]]
+) -> Iterator[str]:
     """Yield every id that hosts and shares point at."""
     for host in hosts:
         yield from host.get("reachable_accounts") or []

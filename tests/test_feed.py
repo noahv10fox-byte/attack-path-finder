@@ -111,9 +111,7 @@ def test_unknown_reference_is_a_warning_then_an_error(base_feed):
 
 
 def test_self_membership_is_an_error():
-    result = validate_feed(
-        {"groups": [{"id": "g-a", "members": ["g-a"]}]}
-    )
+    result = validate_feed({"groups": [{"id": "g-a", "members": ["g-a"]}]})
     assert "E_SELF_MEMBER" in _codes(result)
 
 
@@ -158,9 +156,7 @@ def test_invalid_tier_is_an_error():
 
 
 def test_invalid_permission_is_an_error():
-    result = validate_feed(
-        {"shares": [{"id": "s", "allowed_accounts": [], "permissions": "root"}]}
-    )
+    result = validate_feed({"shares": [{"id": "s", "allowed_accounts": [], "permissions": "root"}]})
     assert "E_FIELD_TYPE" in _codes(result)
 
 

@@ -76,12 +76,8 @@ def random_feed(seed: int) -> dict:
                 "exposed_smb": rng.random() < 0.6,
                 "exposed_rdp": rng.random() < 0.4,
                 "stored_creds_files": rng.random() < 0.2,
-                "reachable_accounts": [
-                    a for a in account_ids if rng.random() < 0.3
-                ],
-                "local_admin_accounts": [
-                    a for a in account_ids if rng.random() < 0.15
-                ],
+                "reachable_accounts": [a for a in account_ids if rng.random() < 0.3],
+                "local_admin_accounts": [a for a in account_ids if rng.random() < 0.15],
             }
         )
     host_ids = [h["id"] for h in hosts]

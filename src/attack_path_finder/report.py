@@ -63,9 +63,7 @@ def render_diff(
     return _diff_text(diff)
 
 
-def _analysis_payload(
-    analysis: Analysis, waivers: Optional[WaiverOutcome]
-) -> Dict[str, Any]:
+def _analysis_payload(analysis: Analysis, waivers: Optional[WaiverOutcome]) -> Dict[str, Any]:
     """The JSON document, annotated with what was accepted and by whom."""
     payload = analysis.to_dict()
     if waivers is None:
@@ -93,9 +91,7 @@ def _analysis_payload(
     return payload
 
 
-def _analysis_html(
-    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
-) -> str:
+def _analysis_html(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) -> str:
     # Imported lazily: the HTML renderer imports analysis/diffing types, and
     # keeping it out of the module import graph makes the text path independent.
     from .html_report import analysis_html
@@ -199,18 +195,14 @@ def _analysis_text(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) 
                 )
             )
         for waiver in waivers.unused:
-            lines.append(
-                "                  UNUSED  {} matched no finding".format(waiver.id)
-            )
+            lines.append("                  UNUSED  {} matched no finding".format(waiver.id))
     if analysis.validation.warnings:
         lines.append(
             "feed warnings   : {} (run 'apf validate' for detail)".format(
                 len(analysis.validation.warnings)
             )
         )
-    if analysis.path_results and any(
-        result.truncated for result in analysis.path_results.values()
-    ):
+    if analysis.path_results and any(result.truncated for result in analysis.path_results.values()):
         lines.append(
             "NOTE            : path exploration hit a limit; raise --max-paths "
             "or --max-expansions for full coverage"
@@ -269,9 +261,7 @@ def _analysis_text(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) 
 # ---------------------------------------------------------------------------
 
 
-def _analysis_markdown(
-    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
-) -> str:
+def _analysis_markdown(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) -> str:
     counts = analysis.findings.counts()
     worst = (analysis.findings.worst() or "none").upper()
     stats = analysis.graph.stats()
@@ -287,9 +277,7 @@ def _analysis_markdown(
         "| Inventory | {accounts} accounts · {hosts} hosts · {groups} groups · "
         "{shares} shares |".format(**analysis.feed.counts())
     )
-    out.append(
-        "| Graph | {edges} edges |".format(edges=stats["edges"])
-    )
+    out.append("| Graph | {edges} edges |".format(edges=stats["edges"]))
     out.append(
         "| Scope | {starts} start identities → {targets} targets |".format(
             starts=len(analysis.starts), targets=len(analysis.targets)
@@ -388,12 +376,12 @@ def _analysis_markdown(
                 out.append("### {}".format(finding.subject))
                 out.append("")
                 for path in (finding.evidence.get("sample_paths") or [])[:5]:
-                    rendered = " → ".join(
-                        analysis.graph.label(node) for node in path["path"]
+                    rendered = " → ".join(analysis.graph.label(node) for node in path["path"])
+                    out.append(
+                        "- `risk {:.1f}` · {} hops · {}".format(
+                            path["risk"], path["length"], rendered
+                        )
                     )
-                    out.append("- `risk {:.1f}` · {} hops · {}".format(
-                        path["risk"], path["length"], rendered
-                    ))
                 out.append("")
             continue
         if category == "choke_points":
@@ -451,9 +439,7 @@ def _sarif_rules(findings: Sequence[Finding]) -> List[Dict[str, Any]]:
                     )
                     or "Review the relationship.",
                 },
-                "defaultConfiguration": {
-                    "level": _SEVERITY_TO_SARIF[finding.risk_level]
-                },
+                "defaultConfiguration": {"level": _SEVERITY_TO_SARIF[finding.risk_level]},
                 "properties": {
                     "tags": ["security", "attack-path", finding.category],
                     "security-severity": "{:.1f}".format(finding.score),
@@ -497,13 +483,7 @@ def _sarif_locations(analysis: Analysis, finding: Finding) -> List[Dict[str, Any
     if not payload:
         return []
     name = payload.get("name") or payload.get("path") or finding.target
-    return [
-        {
-            "logicalLocations": [
-                {"fullyQualifiedName": str(name), "kind": "resource"}
-            ]
-        }
-    ]
+    return [{"logicalLocations": [{"fullyQualifiedName": str(name), "kind": "resource"}]}]
 
 
 def _sarif_document(analysis: Analysis, results: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
@@ -532,9 +512,7 @@ def _sarif_document(analysis: Analysis, results: Sequence[Dict[str, Any]]) -> Di
     }
 
 
-def _analysis_sarif(
-    analysis: Analysis, waivers: Optional[WaiverOutcome] = None
-) -> Dict[str, Any]:
+def _analysis_sarif(analysis: Analysis, waivers: Optional[WaiverOutcome] = None) -> Dict[str, Any]:
     results = _sarif_results(analysis)
     document = _sarif_document(analysis, results)
     if waivers is None:
@@ -573,9 +551,7 @@ def _diff_sarif(diff: DiffResult) -> Dict[str, Any]:
     new_findings = []
     for category in after.findings.categories():
         for entry in diff.findings.get(category, {}).get("added", []):
-            finding = next(
-                (f for f in after.findings.get(category) if f.id == entry["id"]), None
-            )
+            finding = next((f for f in after.findings.get(category) if f.id == entry["id"]), None)
             if finding is not None:
                 new_findings.append(finding)
     findings = list(new_findings)
@@ -680,9 +656,7 @@ def _diff_text(diff: DiffResult) -> str:
         lines.append("")
 
     new_findings = [
-        finding
-        for category in diff.findings
-        for finding in diff.findings[category]["added"]
+        finding for category in diff.findings for finding in diff.findings[category]["added"]
     ]
     if new_findings:
         lines.append("New findings")
@@ -702,9 +676,7 @@ def _diff_text(diff: DiffResult) -> str:
         lines.append("")
 
     closed = [
-        finding
-        for category in diff.findings
-        for finding in diff.findings[category]["removed"]
+        finding for category in diff.findings for finding in diff.findings[category]["removed"]
     ]
     if closed:
         lines.append("Resolved findings")
@@ -750,14 +722,10 @@ def _diff_markdown(diff: DiffResult) -> str:
     out.append("| | before | after |")
     out.append("| --- | ---: | ---: |")
     out.append(
-        "| Risk index | {} | {} |".format(
-            summary["risk_index_before"], summary["risk_index_after"]
-        )
+        "| Risk index | {} | {} |".format(summary["risk_index_before"], summary["risk_index_after"])
     )
     out.append(
-        "| Worst risk | {} | {} |".format(
-            summary["worst_risk_before"], summary["worst_risk_after"]
-        )
+        "| Worst risk | {} | {} |".format(summary["worst_risk_before"], summary["worst_risk_after"])
     )
     out.append("| Findings added | — | {} |".format(summary["findings_added"]))
     out.append("| Findings resolved | — | {} |".format(summary["findings_removed"]))
@@ -797,17 +765,13 @@ def _diff_markdown(diff: DiffResult) -> str:
         out.append("## Edges added")
         out.append("")
         for edge in diff.edges["added"][:25]:
-            out.append(
-                "- `{}` {} → {}".format(edge["type"], edge["src"], edge["dst"])
-            )
+            out.append("- `{}` {} → {}".format(edge["type"], edge["src"], edge["dst"]))
         out.append("")
     if diff.edges.get("removed"):
         out.append("## Edges removed")
         out.append("")
         for edge in diff.edges["removed"][:25]:
-            out.append(
-                "- `{}` {} → {}".format(edge["type"], edge["src"], edge["dst"])
-            )
+            out.append("- `{}` {} → {}".format(edge["type"], edge["src"], edge["dst"]))
         out.append("")
 
     new_findings = [
@@ -830,9 +794,7 @@ def _diff_markdown(diff: DiffResult) -> str:
         out.append("")
 
     resolved = [
-        finding
-        for category in diff.findings
-        for finding in diff.findings[category]["removed"]
+        finding for category in diff.findings for finding in diff.findings[category]["removed"]
     ]
     if resolved:
         out.append("## Resolved findings")
@@ -895,18 +857,14 @@ def _plan_text(plan: Any) -> str:
             )
         )
         if len(step.edges) > 1:
-            lines.append(
-                "   affects {} edges on the same object".format(len(step.edges))
-            )
+            lines.append("   affects {} edges on the same object".format(len(step.edges)))
         lines.append("   {}".format(step.action))
     lines.append("")
     if plan.residual_paths:
         lines.append("Residual paths after the plan")
         lines.append("-----------------------------")
         for path in plan.residual_paths[:5]:
-            lines.append(
-                "  risk {:.1f}  {}".format(path["risk"], " -> ".join(path["path"]))
-            )
+            lines.append("  risk {:.1f}  {}".format(path["risk"], " -> ".join(path["path"])))
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -968,8 +926,13 @@ def _plan_html(plan: Any) -> str:
     for step in plan.steps:
         rows.append(
             "<tr><td>{}</td><td>{}</td><td>{} → {}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
-                step.index, step.unit, _html_escape(step.source), _html_escape(step.destination),
-                len(step.edges), step.paths_closed, step.paths_remaining,
+                step.index,
+                step.unit,
+                _html_escape(step.source),
+                _html_escape(step.destination),
+                len(step.edges),
+                step.paths_closed,
+                step.paths_remaining,
             )
         )
     return (
@@ -978,8 +941,13 @@ def _plan_html(plan: Any) -> str:
         "th,td{{border:1px solid #ccc;padding:.4rem;text-align:left}}</style></head><body>"
         "<h1>Remediation plan</h1><p>{} paths initially · {} closed · {} remaining (complete: {})</p>"
         "<table><tr><th>#</th><th>Change</th><th>Target</th><th>Edges</th><th>Closed</th><th>Remaining</th></tr>{}</table></body></html>"
-    ).format(plan.initial_paths, plan.initial_paths - plan.remaining_paths, plan.remaining_paths,
-             "yes" if plan.complete else "no", "".join(rows))
+    ).format(
+        plan.initial_paths,
+        plan.initial_paths - plan.remaining_paths,
+        plan.remaining_paths,
+        "yes" if plan.complete else "no",
+        "".join(rows),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1000,15 +968,9 @@ def render_explain(dossier: Mapping[str, Any], fmt: str = "text") -> str:
 def _explain_lines(dossier: Mapping[str, Any]) -> List[str]:
     lines: List[str] = []
     score = dossier["score"]
-    lines.append(
-        "{} ({})".format(dossier["label"], dossier["kind"])
-    )
-    lines.append(
-        "id      : {}   tier: {}".format(dossier["node"], dossier["tier"])
-    )
-    lines.append(
-        "score   : {:.1f} / 10   risk: {}".format(score["score"], score["risk_level"])
-    )
+    lines.append("{} ({})".format(dossier["label"], dossier["kind"]))
+    lines.append("id      : {}   tier: {}".format(dossier["node"], dossier["tier"]))
+    lines.append("score   : {:.1f} / 10   risk: {}".format(score["score"], score["risk_level"]))
     if score.get("factors"):
         lines.append(
             "factors : {}".format(
@@ -1032,15 +994,11 @@ def _explain_lines(dossier: Mapping[str, Any]) -> List[str]:
             )
         )
     if dossier.get("groups"):
-        lines.append(
-            "groups  : {}".format(", ".join(g["name"] for g in dossier["groups"]))
-        )
+        lines.append("groups  : {}".format(", ".join(g["name"] for g in dossier["groups"])))
     lines.append("")
 
     if dossier["outbound"]:
-        lines.append(
-            "Can act on ({} edge(s))".format(dossier["stats"]["outbound_edges"])
-        )
+        lines.append("Can act on ({} edge(s))".format(dossier["stats"]["outbound_edges"]))
         lines.append("-------------------------")
         for edge in dossier["outbound"]:
             lines.append(
@@ -1050,9 +1008,7 @@ def _explain_lines(dossier: Mapping[str, Any]) -> List[str]:
             )
         lines.append("")
     if dossier["inbound"]:
-        lines.append(
-            "Acted on by ({} edge(s))".format(dossier["stats"]["inbound_edges"])
-        )
+        lines.append("Acted on by ({} edge(s))".format(dossier["stats"]["inbound_edges"]))
         lines.append("--------------------------")
         for edge in dossier["inbound"]:
             lines.append(
@@ -1085,11 +1041,7 @@ def _explain_lines(dossier: Mapping[str, Any]) -> List[str]:
         lines.append("Top routes")
         lines.append("----------")
         for path in dossier["paths"][:5]:
-            lines.append(
-                "  risk {:<5} {}".format(
-                    path["risk"], " -> ".join(path["path"])
-                )
-            )
+            lines.append("  risk {:<5} {}".format(path["risk"], " -> ".join(path["path"])))
         lines.append("")
 
     if dossier["choke_points"]:
@@ -1112,9 +1064,7 @@ def _explain_lines(dossier: Mapping[str, Any]) -> List[str]:
         lines.append("Controls")
         lines.append("--------")
         for control in dossier["controls"]:
-            lines.append(
-                "  [{}] {}".format(control["id"], control["action"])
-            )
+            lines.append("  [{}] {}".format(control["id"], control["action"]))
         lines.append("")
     return lines
 
@@ -1146,9 +1096,12 @@ def _explain_html(dossier: Mapping[str, Any]) -> str:
         _html_escape(score.get("risk_level")),
         _html_escape("; ".join(score.get("reasons") or [])) or "none",
         "".join(
-            "<li><strong>{}</strong> — {}</li>".format(_html_escape(c["id"]), _html_escape(c["action"]))
+            "<li><strong>{}</strong> — {}</li>".format(
+                _html_escape(c["id"]), _html_escape(c["action"])
+            )
             for c in dossier.get("controls", [])
-        ) or "<li>none</li>",
+        )
+        or "<li>none</li>",
     )
 
 
@@ -1161,14 +1114,14 @@ def _explain_markdown(dossier: Mapping[str, Any]) -> str:
     out.append("| --- | --- |")
     out.append("| Kind | `{}` |".format(dossier["kind"]))
     out.append("| Tier | {} |".format(dossier["tier"]))
-    out.append(
-        "| Score | {:.1f} / 10 · **{}** |".format(score["score"], score["risk_level"])
-    )
+    out.append("| Score | {:.1f} / 10 · **{}** |".format(score["score"], score["risk_level"]))
     if score.get("reasons"):
         out.append("| Reasons | {} |".format("; ".join(score["reasons"])))
-    out.append("| Edges | {} in / {} out |".format(
-        dossier["stats"]["inbound_edges"], dossier["stats"]["outbound_edges"]
-    ))
+    out.append(
+        "| Edges | {} in / {} out |".format(
+            dossier["stats"]["inbound_edges"], dossier["stats"]["outbound_edges"]
+        )
+    )
     out.append("")
 
     if dossier["outbound"]:
@@ -1178,9 +1131,7 @@ def _explain_markdown(dossier: Mapping[str, Any]) -> str:
         out.append("| --- | --- | --- |")
         for edge in dossier["outbound"][:25]:
             out.append(
-                "| `{}` | `{}` | {} |".format(
-                    edge["type"], edge["peer_label"], edge.get("via", "")
-                )
+                "| `{}` | `{}` | {} |".format(edge["type"], edge["peer_label"], edge.get("via", ""))
             )
         out.append("")
     if dossier["inbound"]:
@@ -1190,9 +1141,7 @@ def _explain_markdown(dossier: Mapping[str, Any]) -> str:
         out.append("| --- | --- | --- |")
         for edge in dossier["inbound"][:25]:
             out.append(
-                "| `{}` | `{}` | {} |".format(
-                    edge["type"], edge["peer_label"], edge.get("via", "")
-                )
+                "| `{}` | `{}` | {} |".format(edge["type"], edge["peer_label"], edge.get("via", ""))
             )
         out.append("")
 
@@ -1251,20 +1200,26 @@ def render_simulation(simulation: Any, fmt: str = "text") -> str:
         changes.append(
             "  [{}] {:<20} {} — {}".format(status, change.kind, change.target, change.detail)
         )
-    header = [
-        "=" * 78,
-        "ATTACK PATH FINDER — what-if simulation",
-        "=" * 78,
-        "changes applied: {}".format(
-            sum(1 for c in simulation.changes if c.applied)
-        ),
-        "changes rejected: {}".format(len(simulation.rejected)),
-        "",
-    ] + changes + [""]
+    header = (
+        [
+            "=" * 78,
+            "ATTACK PATH FINDER — what-if simulation",
+            "=" * 78,
+            "changes applied: {}".format(sum(1 for c in simulation.changes if c.applied)),
+            "changes rejected: {}".format(len(simulation.rejected)),
+            "",
+        ]
+        + changes
+        + [""]
+    )
 
     if fmt == "markdown":
-        out = ["# What-if simulation", "", "| Status | Change | Target | Detail |",
-               "| --- | --- | --- | --- |"]
+        out = [
+            "# What-if simulation",
+            "",
+            "| Status | Change | Target | Detail |",
+            "| --- | --- | --- | --- |",
+        ]
         for change in simulation.changes:
             out.append(
                 "| {} | `{}` | `{}` | {} |".format(

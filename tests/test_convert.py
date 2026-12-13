@@ -6,13 +6,33 @@ from attack_path_finder.cli import main
 def test_convert_bloodhound(tmp_path):
     bh = {
         "nodes": [
-            {"ObjectIdentifier": "u-admin", "Kinds": ["User"], "Properties": {"name": "admin_desa"}},
-            {"ObjectIdentifier": "h-file01", "Kinds": ["Computer"], "Properties": {"name": "FILE01"}},
-            {"ObjectIdentifier": "g-domain-admins", "Kinds": ["Group"], "Properties": {"name": "DOMAIN ADMINS"}},
+            {
+                "ObjectIdentifier": "u-admin",
+                "Kinds": ["User"],
+                "Properties": {"name": "admin_desa"},
+            },
+            {
+                "ObjectIdentifier": "h-file01",
+                "Kinds": ["Computer"],
+                "Properties": {"name": "FILE01"},
+            },
+            {
+                "ObjectIdentifier": "g-domain-admins",
+                "Kinds": ["Group"],
+                "Properties": {"name": "DOMAIN ADMINS"},
+            },
         ],
         "edges": [
-            {"StartNode": {"ObjectIdentifier": "u-admin"}, "EndNode": {"ObjectIdentifier": "g-domain-admins"}, "Kind": "MemberOf"},
-            {"StartNode": {"ObjectIdentifier": "u-admin"}, "EndNode": {"ObjectIdentifier": "h-file01"}, "Kind": "AdminTo"},
+            {
+                "StartNode": {"ObjectIdentifier": "u-admin"},
+                "EndNode": {"ObjectIdentifier": "g-domain-admins"},
+                "Kind": "MemberOf",
+            },
+            {
+                "StartNode": {"ObjectIdentifier": "u-admin"},
+                "EndNode": {"ObjectIdentifier": "h-file01"},
+                "Kind": "AdminTo",
+            },
         ],
     }
     inp = tmp_path / "bh.json"
@@ -46,7 +66,11 @@ def test_convert_models_acl_edges(tmp_path):
             {"ObjectIdentifier": "u2", "Kinds": ["User"], "Properties": {"name": "u2"}},
         ],
         "edges": [
-            {"StartNode": {"ObjectIdentifier": "u1"}, "EndNode": {"ObjectIdentifier": "u2"}, "Kind": "GenericAll"},
+            {
+                "StartNode": {"ObjectIdentifier": "u1"},
+                "EndNode": {"ObjectIdentifier": "u2"},
+                "Kind": "GenericAll",
+            },
         ],
     }
     inp = tmp_path / "bh.json"

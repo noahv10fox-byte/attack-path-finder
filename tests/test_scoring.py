@@ -60,9 +60,7 @@ def test_host_score_breakdown(base_feed):
 
 
 def test_custom_weights_change_the_score(base_feed):
-    profile = ScoringProfile.from_dict(
-        {"weights": {"account": {"no_mfa": 9.0}, "host": {}}}
-    )
+    profile = ScoringProfile.from_dict({"weights": {"account": {"no_mfa": 9.0}, "host": {}}})
     graph = MobilityGraph(Feed.from_dict(base_feed), profile)
     assert graph.score("u-admin").score == pytest.approx(10.0)
 

@@ -67,15 +67,12 @@ def _feed_provenance(analysis: Analysis) -> Dict[str, Any]:
 
 def _risk_index(analysis: Analysis) -> int:
     """Sum of severity ranks: a single number that moves with real risk."""
-    return sum(
-        RISK_LEVELS.index(finding.risk_level) + 1 for finding in analysis.findings.flat()
-    )
+    return sum(RISK_LEVELS.index(finding.risk_level) + 1 for finding in analysis.findings.flat())
 
 
 def _edge_map(analysis: Analysis) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
     return {
-        (edge["type"], edge["src"], edge["dst"]): edge
-        for edge in analysis.graph.snapshot_edges()
+        (edge["type"], edge["src"], edge["dst"]): edge for edge in analysis.graph.snapshot_edges()
     }
 
 
@@ -86,10 +83,9 @@ def _diff_edges(before: Analysis, after: Analysis) -> Dict[str, Any]:
     changed: List[Dict[str, Any]] = []
     for key in sorted(old.keys() & new.keys()):
         old_edge, new_edge = old[key], new[key]
-        if (
-            abs(float(old_edge.get("weight", 0)) - float(new_edge.get("weight", 0))) > 1e-9
-            or old_edge.get("via") != new_edge.get("via")
-        ):
+        if abs(
+            float(old_edge.get("weight", 0)) - float(new_edge.get("weight", 0))
+        ) > 1e-9 or old_edge.get("via") != new_edge.get("via"):
             changed.append({"before": old_edge, "after": new_edge})
 
     return {
@@ -118,7 +114,8 @@ def _diff_scores(before: Analysis, after: Analysis) -> List[Dict[str, Any]]:
                     "kind": (new_entry or old_entry or {}).get("kind", "unknown"),
                     "before": None if old_entry is None else old_entry["score"],
                     "after": None if new_entry is None else new_entry["score"],
-                    "delta": None if (old_entry is None or new_entry is None)
+                    "delta": None
+                    if (old_entry is None or new_entry is None)
                     else round(new_entry["score"] - old_entry["score"], 2),
                     "reason": "appeared in the feed" if old_entry is None else "left the feed",
                     "factors_changed": [],
@@ -239,7 +236,8 @@ def _diff_paths(before: Analysis, after: Analysis) -> Dict[str, Any]:
         if not closed and not opened:
             continue
         per_start[start] = {
-            "subject": after.graph.label(start) if start in after.graph.accounts
+            "subject": after.graph.label(start)
+            if start in after.graph.accounts
             else before.graph.label(start),
             "closed": closed[:MAX_SAMPLE_PATHS],
             "opened": opened[:MAX_SAMPLE_PATHS],
@@ -306,9 +304,7 @@ def diff_feeds(
 
     risk_before = _risk_index(before_analysis)
     risk_after = _risk_index(after_analysis)
-    score_delta = round(
-        sum(float(change["delta"] or 0) for change in scores), 2
-    )
+    score_delta = round(sum(float(change["delta"] or 0) for change in scores), 2)
     findings_added = sum(entry["counts"]["added"] for entry in findings.values())
     findings_removed = sum(entry["counts"]["removed"] for entry in findings.values())
 

@@ -108,7 +108,11 @@ def resolve_targets(graph: MobilityGraph, targets: Optional[Sequence[str]]) -> S
         canonical = graph.resolve(KIND_GROUP, raw)
         if canonical is not None:
             resolved.add(canonical)
-        if graph.resolve(KIND_SHARE, raw) is None and graph.resolve(KIND_HOST, raw) is None and graph.resolve(KIND_GROUP, raw) is None:
+        if (
+            graph.resolve(KIND_SHARE, raw) is None
+            and graph.resolve(KIND_HOST, raw) is None
+            and graph.resolve(KIND_GROUP, raw) is None
+        ):
             unknown.append(raw)
     if unknown:
         raise FeedError("unknown target id(s): {}".format(", ".join(unknown)))
@@ -130,8 +134,7 @@ def resolve_starts(graph: MobilityGraph, starts: Optional[Sequence[str]]) -> Lis
     return resolved
 
 
-def resolve_assumed_breach(graph: MobilityGraph,
-                           raw: Optional[Sequence[str]]) -> List[str]:
+def resolve_assumed_breach(graph: MobilityGraph, raw: Optional[Sequence[str]]) -> List[str]:
     """Resolve assumed-breach entry points to canonical start identities.
 
     Accepts account ids directly. Host ids expand to the accounts that can
@@ -207,8 +210,7 @@ def resolve_assumed_breach(graph: MobilityGraph,
     return starts
 
 
-def resolve_crown_jewels(graph: MobilityGraph,
-                         raw: Optional[Sequence[str]]) -> Set[str]:
+def resolve_crown_jewels(graph: MobilityGraph, raw: Optional[Sequence[str]]) -> Set[str]:
     """Canonical crown-jewel node ids (hosts, shares, groups, accounts).
 
     Falls back to the feed's own ``crown_jewel``-tagged entities when no
@@ -240,8 +242,9 @@ def resolve_crown_jewels(graph: MobilityGraph,
     return resolved
 
 
-def _account_controls(graph: MobilityGraph, account_id: str,
-                      account: Mapping[str, Any]) -> List[Control]:
+def _account_controls(
+    graph: MobilityGraph, account_id: str, account: Mapping[str, Any]
+) -> List[Control]:
     controls: List[Control] = []
     if not account.get("mfa"):
         controls.append(CONTROLS["MFA"])
@@ -308,8 +311,9 @@ def excessive_privilege(graph: MobilityGraph, profile: ScoringProfile) -> List[F
                 risk_level=profile.risk_level(score.score, kind="account"),
                 score=score.score,
                 summary=(
-                    "{} holds more privilege and exposure than its role needs "
-                    "({} / 10)".format(graph.label(account_id), round(score.score, 1))
+                    "{} holds more privilege and exposure than its role needs ({} / 10)".format(
+                        graph.label(account_id), round(score.score, 1)
+                    )
                 ),
                 reasons=score.reasons,
                 controls=_account_controls(graph, account_id, account),
@@ -372,8 +376,9 @@ def credential_reuse(graph: MobilityGraph, profile: ScoringProfile) -> List[Find
                 risk_level=profile.risk_level(score, kind="account"),
                 score=score,
                 summary=(
-                    "{} shares credential material, so one host compromise yields "
-                    "several".format(graph.label(account_id))
+                    "{} shares credential material, so one host compromise yields several".format(
+                        graph.label(account_id)
+                    )
                 ),
                 reasons=reasons,
                 controls=[CONTROLS["LAPS"], CONTROLS["CRED_ROTATE"]]
@@ -484,16 +489,17 @@ def _reach_map(graph: MobilityGraph, targets: Set[str]) -> Dict[str, Dict[str, i
     for target in sorted(targets):
         reachers = graph.reachable_to(target)
         reach[target] = {
-            node: hops
-            for node, hops in reachers.items()
-            if graph.kind_of(node) == KIND_ACCOUNT
+            node: hops for node, hops in reachers.items() if graph.kind_of(node) == KIND_ACCOUNT
         }
     return reach
 
 
-def sensitive_reachability(graph: MobilityGraph, profile: ScoringProfile,
-                           targets: Set[str],
-                           reach: Optional[Dict[str, Dict[str, int]]] = None) -> List[Finding]:
+def sensitive_reachability(
+    graph: MobilityGraph,
+    profile: ScoringProfile,
+    targets: Set[str],
+    reach: Optional[Dict[str, Dict[str, int]]] = None,
+) -> List[Finding]:
     """Which identities can reach a sensitive resource, and how exposed it is."""
     reach = reach if reach is not None else _reach_map(graph, targets)
     findings: List[Finding] = []
@@ -552,9 +558,12 @@ def sensitive_reachability(graph: MobilityGraph, profile: ScoringProfile,
     return findings
 
 
-def crown_jewel_reachability(graph: MobilityGraph, profile: ScoringProfile,
-                              crown_jewels: Set[str],
-                              reach: Optional[Dict[str, Dict[str, int]]] = None) -> List[Finding]:
+def crown_jewel_reachability(
+    graph: MobilityGraph,
+    profile: ScoringProfile,
+    crown_jewels: Set[str],
+    reach: Optional[Dict[str, Dict[str, int]]] = None,
+) -> List[Finding]:
     """Which identities can reach a crown-jewel asset, and how exposed it is.
 
     Crown jewels are the assets whose compromise hurts most. Reaching one is a
@@ -616,8 +625,12 @@ def crown_jewel_reachability(graph: MobilityGraph, profile: ScoringProfile,
     return findings
 
 
-def blast_radius(graph: MobilityGraph, profile: ScoringProfile, targets: Set[str],
-                 reach: Optional[Dict[str, Dict[str, int]]] = None) -> List[Finding]:
+def blast_radius(
+    graph: MobilityGraph,
+    profile: ScoringProfile,
+    targets: Set[str],
+    reach: Optional[Dict[str, Dict[str, int]]] = None,
+) -> List[Finding]:
     """Identities from which several sensitive resources are reachable."""
     reach = reach if reach is not None else _reach_map(graph, targets)
     reached_by: Dict[str, List[str]] = {}
@@ -647,12 +660,14 @@ def blast_radius(graph: MobilityGraph, profile: ScoringProfile, targets: Set[str
                     graph.label(account_id),
                     _plural(len(reached), "sensitive resource"),
                 ),
-                reasons=["reachable sensitive targets: {}".format(", ".join(
-                    graph.label(t) for t in reached[:5]
-                ))],
+                reasons=[
+                    "reachable sensitive targets: {}".format(
+                        ", ".join(graph.label(t) for t in reached[:5])
+                    )
+                ],
                 controls=_dedupe_controls(
-                    controls + _account_controls(graph, account_id,
-                                                 graph.accounts.get(account_id, {}))
+                    controls
+                    + _account_controls(graph, account_id, graph.accounts.get(account_id, {}))
                 ),
                 evidence={
                     "reachable_targets": reached[:MAX_EVIDENCE_ACCOUNTS],
@@ -668,9 +683,13 @@ def blast_radius(graph: MobilityGraph, profile: ScoringProfile, targets: Set[str
 # ---------------------------------------------------------------------------
 
 
-def attack_paths(graph: MobilityGraph, profile: ScoringProfile,
-                 starts: Sequence[str], targets: Set[str],
-                 results: Optional[Mapping[str, Any]] = None) -> List[Finding]:
+def attack_paths(
+    graph: MobilityGraph,
+    profile: ScoringProfile,
+    starts: Sequence[str],
+    targets: Set[str],
+    results: Optional[Mapping[str, Any]] = None,
+) -> List[Finding]:
     """Ranked routes from each start identity toward a target."""
     path_results = results if results is not None else graph.all_paths(starts, targets)
     findings: List[Finding] = []
@@ -711,9 +730,13 @@ def attack_paths(graph: MobilityGraph, profile: ScoringProfile,
     return findings
 
 
-def choke_points(graph: MobilityGraph, profile: ScoringProfile,
-                 starts: Sequence[str], targets: Set[str],
-                 results: Optional[Mapping[str, Any]] = None) -> List[Finding]:
+def choke_points(
+    graph: MobilityGraph,
+    profile: ScoringProfile,
+    starts: Sequence[str],
+    targets: Set[str],
+    results: Optional[Mapping[str, Any]] = None,
+) -> List[Finding]:
     """Single edges whose removal closes the most routes."""
     findings: List[Finding] = []
     for choke in graph.choke_points(starts, targets, results=results):
@@ -744,8 +767,9 @@ def choke_points(graph: MobilityGraph, profile: ScoringProfile,
                 ),
                 reasons=[
                     "edge type: {}".format(edge["type"]),
-                    "cuts every path for: {}".format(", ".join(cuts)) if cuts else
-                    "does not fully close any single start",
+                    "cuts every path for: {}".format(", ".join(cuts))
+                    if cuts
+                    else "does not fully close any single start",
                 ],
                 controls=[
                     Control(
@@ -765,11 +789,14 @@ def choke_points(graph: MobilityGraph, profile: ScoringProfile,
 # ---------------------------------------------------------------------------
 
 
-def build_findings(graph: MobilityGraph, profile: Optional[ScoringProfile] = None,
-                   starts: Optional[Sequence[str]] = None,
-                   targets: Optional[Sequence[str]] = None,
-                   crown_jewels: Optional[Sequence[str]] = None,
-                   path_results: Optional[Mapping[str, Any]] = None) -> FindingSet:
+def build_findings(
+    graph: MobilityGraph,
+    profile: Optional[ScoringProfile] = None,
+    starts: Optional[Sequence[str]] = None,
+    targets: Optional[Sequence[str]] = None,
+    crown_jewels: Optional[Sequence[str]] = None,
+    path_results: Optional[Mapping[str, Any]] = None,
+) -> FindingSet:
     """Every finding category for one graph."""
     profile = profile or graph.profile
     resolved_targets = resolve_targets(graph, targets)
@@ -787,10 +814,6 @@ def build_findings(graph: MobilityGraph, profile: Optional[ScoringProfile] = Non
     findings.extend(sensitive_reachability(graph, profile, resolved_targets, reach))
     findings.extend(crown_jewel_reachability(graph, profile, resolved_crown, crown_reach))
     findings.extend(blast_radius(graph, profile, resolved_targets, reach))
-    findings.extend(
-        attack_paths(graph, profile, resolved_starts, resolved_targets, path_results)
-    )
-    findings.extend(
-        choke_points(graph, profile, resolved_starts, resolved_targets, path_results)
-    )
+    findings.extend(attack_paths(graph, profile, resolved_starts, resolved_targets, path_results))
+    findings.extend(choke_points(graph, profile, resolved_starts, resolved_targets, path_results))
     return findings

@@ -112,7 +112,9 @@ def test_diff_sarif_only_reports_new_findings(base_feed):
     )
     result = diff_feeds(Feed.from_dict(base_feed), Feed.from_dict(after))
     document = json.loads(render_diff(result, "sarif"))
-    ids = {run["results"][i]["ruleId"] for run in document["runs"] for i in range(len(run["results"]))}
+    ids = {
+        run["results"][i]["ruleId"] for run in document["runs"] for i in range(len(run["results"]))
+    }
     assert any("s-extra" in identifier for identifier in ids)
     assert document["runs"][0]["properties"]["verdict"] == result.summary["verdict"]
 

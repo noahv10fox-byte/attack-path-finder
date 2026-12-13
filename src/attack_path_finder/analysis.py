@@ -69,9 +69,7 @@ class Analysis:
                 "worst_risk": self.findings.worst(),
                 "score_total": self.findings.total_score(),
                 "paths_found": sum(len(r.paths) for r in self.path_results.values()),
-                "path_exploration_truncated": any(
-                    r.truncated for r in self.path_results.values()
-                ),
+                "path_exploration_truncated": any(r.truncated for r in self.path_results.values()),
             },
             "findings": self.findings.to_dict(),
         }

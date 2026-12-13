@@ -38,9 +38,7 @@ def test_broad_reachability_is_reported(base_feed):
     base_feed["hosts"][1]["reachable_accounts"].append("u-admin")
     graph = MobilityGraph(Feed.from_dict(base_feed))
     result = build_findings(graph)
-    finding = next(
-        f for f in result.get("sensitive_resource_reachability") if f.target == "s-data"
-    )
+    finding = next(f for f in result.get("sensitive_resource_reachability") if f.target == "s-data")
     assert set(finding.evidence["reachable_accounts"]) == {"u-admin", "u-user"}
     assert finding.evidence["reachable_count"] == 2
 

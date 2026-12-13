@@ -34,9 +34,7 @@ def test_mfa_improvement_shows_as_a_factor_change(base_feed):
     assert result.summary["verdict"] in ("improved", "mixed")
     change = next(c for c in result.scores if c["node"] == "u-admin")
     assert change["delta"] == pytest.approx(-2.0)
-    assert change["factors_changed"] == [
-        {"factor": "no_mfa", "before": 2.0, "after": 0.0}
-    ]
+    assert change["factors_changed"] == [{"factor": "no_mfa", "before": 2.0, "after": 0.0}]
 
 
 def test_removing_a_membership_removes_an_edge_and_paths(base_feed):
