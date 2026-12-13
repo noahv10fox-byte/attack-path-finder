@@ -570,6 +570,71 @@ class MobilityGraph:
         distances.pop(target, None)
         return distances
 
+    def shortest_path(
+        self,
+        start: str,
+        target: str,
+        *,
+        max_depth: Optional[int] = None,
+    ) -> Optional[Path]:
+        """One shortest route (fewest hops) from ``start`` to ``target``.
+
+        Breadth-first, so it stays linear in the size of the graph and does not
+        enumerate every simple path. Returns ``None`` when either node is
+        unknown or ``target`` is not reachable within ``max_depth`` hops.
+        """
+        if start not in self._kind or target not in self._kind:
+            return None
+        if start == target:
+            return Path(
+                start=start,
+                target=target,
+                nodes=(start,),
+                edges=(),
+                risk=self._path_risk((start,), ()),
+            )
+
+        limit = int(max_depth) if max_depth is not None else int(self.profile.limits["max_depth"])
+        if limit < 1:
+            return None
+
+        parent: Dict[str, Optional[str]] = {start: None}
+        parent_edge: Dict[str, Edge] = {}
+        depth: Dict[str, int] = {start: 0}
+        queue: Deque[str] = deque([start])
+        while queue:
+            node = queue.popleft()
+            if node == target:
+                break
+            if depth[node] >= limit:
+                continue
+            for edge in self.outgoing(node):
+                if edge.dst in parent:
+                    continue
+                parent[edge.dst] = node
+                parent_edge[edge.dst] = edge
+                depth[edge.dst] = depth[node] + 1
+                queue.append(edge.dst)
+
+        if target not in parent:
+            return None
+
+        nodes: List[str] = []
+        cursor: Optional[str] = target
+        while cursor is not None:
+            nodes.append(cursor)
+            cursor = parent[cursor]
+        nodes.reverse()
+
+        edges = tuple(parent_edge[node] for node in nodes[1:])
+        return Path(
+            start=start,
+            target=target,
+            nodes=tuple(nodes),
+            edges=edges,
+            risk=self._path_risk(tuple(nodes), edges),
+        )
+
     def paths_from(
         self,
         start: str,

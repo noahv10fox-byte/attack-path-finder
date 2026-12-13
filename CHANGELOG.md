@@ -2,6 +2,13 @@
 
 All notable changes are recorded here.
 
+## [1.8.0] — 2026-12-13
+
+### Added
+
+* `MobilityGraph.shortest_path(start, target)` returns one shortest route in
+  linear time, covering empty graphs, isolated nodes and one-hop routes.
+
 ## [1.7.0] — 2026-12-13
 
 ### Added

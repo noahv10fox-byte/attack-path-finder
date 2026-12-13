@@ -186,3 +186,46 @@ def test_host_sensitive_flag_marks_default_target(base_feed):
     from attack_path_finder.findings import default_targets
 
     assert "h-file" in default_targets(graph)
+
+
+def test_shortest_path_empty_graph():
+    from attack_path_finder.feed import Feed
+
+    feed = Feed.from_dict({"accounts": [], "hosts": [], "groups": [], "shares": []})
+    graph = MobilityGraph(feed)
+    assert graph.shortest_path("a", "b") is None
+
+
+def test_shortest_path_isolated_node(base_feed):
+    base_feed["accounts"].append({"id": "u-ghost", "name": "ghost"})
+    graph = MobilityGraph(Feed.from_dict(base_feed))
+    assert graph.shortest_path("u-ghost", "s-data") is None
+
+
+def test_shortest_path_length_one(graph):
+    path = graph.shortest_path("u-user", "h-file")
+    assert path is not None
+    assert path.nodes == ("u-user", "h-file")
+    assert path.hops == 1
+
+
+def test_shortest_path_unknown_node(graph):
+    assert graph.shortest_path("nobody", "s-data") is None
+    assert graph.shortest_path("u-user", "nothing") is None
+
+
+def test_shortest_path_large_graph_performance():
+    import time
+
+    accounts = [{"id": f"u-{i}", "name": f"U{i}"} for i in range(2000)]
+    hosts = [
+        {"id": f"h-{i}", "name": f"H{i}", "reachable_accounts": [f"u-{i}"]} for i in range(2000)
+    ]
+    feed = Feed.from_dict({"accounts": accounts, "hosts": hosts, "groups": [], "shares": []})
+    graph = MobilityGraph(feed)
+    start = time.perf_counter()
+    path = graph.shortest_path("u-0", "h-1999")
+    elapsed = time.perf_counter() - start
+    # h-1999 is only reachable from u-1999; no path from u-0.
+    assert path is None
+    assert elapsed < 2.0

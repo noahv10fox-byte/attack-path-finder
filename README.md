@@ -500,6 +500,24 @@ apf completions zsh > ~/.zfunc/_apf
 apf completions fish > ~/.config/fish/completions/apf.fish
 ```
 
+## Shortest path between two nodes
+
+For a large graph, use `MobilityGraph.shortest_path(start, target)` to get one
+shortest route (fewest hops) in linear time instead of enumerating every path:
+
+```python
+from attack_path_finder.feed import Feed
+from attack_path_finder.graph import MobilityGraph
+
+feed = Feed.from_file("posture.json")
+graph = MobilityGraph(feed)
+path = graph.shortest_path("u-admin", "s-data")
+print(path.nodes if path else "no route")
+```
+
+It returns `None` for an empty graph, an isolated node or an unreachable target,
+and a one-hop route such as `("u-user", "h-file")` when the edge exists.
+
 ## Development
 
 ```bash
