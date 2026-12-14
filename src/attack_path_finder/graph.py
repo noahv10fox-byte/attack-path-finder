@@ -576,6 +576,7 @@ class MobilityGraph:
         target: str,
         *,
         max_depth: Optional[int] = None,
+        avoid: Iterable[str] = (),
     ) -> Optional[Path]:
         """One shortest route (fewest hops) from ``start`` to ``target``.
 
@@ -584,6 +585,9 @@ class MobilityGraph:
         unknown or ``target`` is not reachable within ``max_depth`` hops.
         """
         if start not in self._kind or target not in self._kind:
+            return None
+        avoided = {node for node in avoid if node in self._kind}
+        if start in avoided or target in avoided:
             return None
         if start == target:
             return Path(
@@ -609,6 +613,8 @@ class MobilityGraph:
             if depth[node] >= limit:
                 continue
             for edge in self.outgoing(node):
+                if edge.dst in avoided:
+                    continue
                 if edge.dst in parent:
                     continue
                 parent[edge.dst] = node

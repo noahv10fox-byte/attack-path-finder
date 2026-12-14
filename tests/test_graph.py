@@ -229,3 +229,47 @@ def test_shortest_path_large_graph_performance():
     # h-1999 is only reachable from u-1999; no path from u-0.
     assert path is None
     assert elapsed < 2.0
+
+
+def test_shortest_path_avoid_node(graph):
+    # u-user -> h-file direct; avoiding h-file gives None
+    assert graph.shortest_path("u-user", "h-file", avoid=["h-file"]) is None
+
+
+def test_shortest_path_avoid_intermediate(graph):
+    path = graph.shortest_path("u-user", "s-data")
+    assert path is not None
+    # avoid a node on the path
+    mid = path.nodes[1]
+    assert (
+        graph.shortest_path("u-user", "s-data", avoid=[mid]) is None
+        or graph.shortest_path("u-user", "s-data", avoid=[mid]).nodes != path.nodes
+    )
+
+
+def test_shortest_path_avoid_empty_graph():
+    from attack_path_finder.feed import Feed
+
+    feed = Feed.from_dict({"accounts": [], "hosts": [], "groups": [], "shares": []})
+    graph = MobilityGraph(feed)
+    assert graph.shortest_path("a", "b", avoid=["x"]) is None
+
+
+def test_shortest_path_avoid_same_node(graph):
+    assert graph.shortest_path("u-user", "u-user", avoid=["u-user"]) is None
+
+
+def test_shortest_path_avoid_cycle():
+    from attack_path_finder.feed import Feed
+
+    feed = Feed.from_dict(
+        {
+            "accounts": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}],
+            "hosts": [{"id": "h", "name": "H", "reachable_accounts": ["a", "b"]}],
+            "groups": [],
+            "shares": [],
+        }
+    )
+    graph = MobilityGraph(feed)
+    # a and b both reach h; avoiding h yields no route to h
+    assert graph.shortest_path("a", "h", avoid=["h"]) is None

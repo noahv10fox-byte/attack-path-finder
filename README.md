@@ -518,6 +518,18 @@ print(path.nodes if path else "no route")
 It returns `None` for an empty graph, an isolated node or an unreachable target,
 and a one-hop route such as `("u-user", "h-file")` when the edge exists.
 
+Pass `avoid` to keep the route away from an object that is already compromised
+or removed:
+
+```python
+path = graph.shortest_path("u-admin", "s-data", avoid=["u-shared"])
+print(path.nodes if path else "no route without u-shared")
+```
+
+Limits: `avoid` only removes nodes from the search; it does not remove edges.
+Unknown node ids in `avoid` are ignored. If `start` or `target` is in `avoid`,
+the result is `None`.
+
 ## Development
 
 ```bash

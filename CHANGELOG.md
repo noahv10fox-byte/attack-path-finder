@@ -2,6 +2,14 @@
 
 All notable changes are recorded here.
 
+## [1.9.0] — 2026-12-14
+
+### Added
+
+* `MobilityGraph.shortest_path` now accepts `avoid`, a list of node ids the
+  route must not cross. Useful to check reachability after an object is
+  compromised or removed.
+
 ## [1.8.0] — 2026-12-13
 
 ### Added
