@@ -530,6 +530,20 @@ Limits: `avoid` only removes nodes from the search; it does not remove edges.
 Unknown node ids in `avoid` are ignored. If `start` or `target` is in `avoid`,
 the result is `None`.
 
+## Node choke points
+
+To move from "a route exists" to "which node to remove first", rank the
+intermediate nodes that close the most paths:
+
+```python
+choke_nodes = graph.node_choke_points(["u-user"], {"s-data"})
+print(choke_nodes[0]["node"] if choke_nodes else "no bottleneck")
+```
+
+It returns `[]` for an empty graph, an unreachable target, a direct one-hop
+route with no intermediate node, or a cycle that never reaches the target.
+Only nodes between a start and a target are considered.
+
 ## Development
 
 ```bash

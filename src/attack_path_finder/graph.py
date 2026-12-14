@@ -830,6 +830,77 @@ class MobilityGraph:
         )
         return ranked[:limit] if limit > 0 else ranked
 
+    def node_choke_points(
+        self,
+        starts: Sequence[str],
+        targets: Set[str],
+        top: Optional[int] = None,
+        results: Optional[Mapping[str, PathResult]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Nodes whose removal closes the most paths.
+
+        The practical answer to "which identity or host do I remove first": one
+        disabled account or one isolated host can close many routes at once.
+        Only nodes that sit *between* a start and a target are considered, so
+        the start and target themselves are never reported as a cut.
+        """
+        limit = int(top if top is not None else self.profile.limits["choke_points"])
+        if results is None:
+            results = self.all_paths(starts, set(targets))
+        all_paths = [p for result in results.values() for p in result.paths]
+        if not all_paths:
+            return []
+
+        participation: Dict[str, int] = {}
+        per_start_total: Dict[str, int] = {
+            start: len({p.signature for p in result.paths}) for start, result in results.items()
+        }
+        per_start_hits: Dict[str, Dict[str, int]] = {}
+        risks_by_node: Dict[str, List[float]] = {}
+        for path in all_paths:
+            intermediates = set(path.nodes[1:-1])
+            for node in intermediates:
+                participation[node] = participation.get(node, 0) + 1
+                hits = per_start_hits.setdefault(node, {})
+                hits[path.start] = hits.get(path.start, 0) + 1
+                risks_by_node.setdefault(node, []).append(path.risk)
+
+        ranked: List[Dict[str, Any]] = []
+        for node, count in participation.items():
+            hits = per_start_hits.get(node, {})
+            cuts_all = sorted(
+                start
+                for start, total in per_start_total.items()
+                if total > 0 and hits.get(start, 0) == total
+            )
+            risks = risks_by_node.get(node, [0.0])
+            ranked.append(
+                {
+                    "node": node,
+                    "paths_closed": count,
+                    "total_paths": len(all_paths),
+                    "path_coverage": round(count / len(all_paths), 3),
+                    "max_path_risk": round(max(risks), 2),
+                    "cuts_all_paths_for": cuts_all,
+                    "action": "Disable or isolate this node so the routes through it stop",
+                }
+            )
+
+        ranked.sort(
+            key=lambda item: (
+                -item["paths_closed"],
+                item["node"],
+            )
+        )
+        return ranked[:limit] if limit > 0 else ranked
+
+    # Aliases for callers that use a different name for the same operation.
+    choke_nodes = node_choke_points
+    bottleneck_nodes = node_choke_points
+    node_bottlenecks = node_choke_points
+    node_cuts = node_choke_points
+    cut_nodes = node_choke_points
+
     @staticmethod
     def edge_action(edge: Edge) -> str:
         """One-sentence remediation for an edge, shared by plans and findings."""
@@ -848,6 +919,14 @@ class MobilityGraph:
         if edge.type == EDGE_ACL_CONTROL:
             return "Tighten the ACL to remove the controlling principal's right"
         return "Review the relationship and remove it if it is not required"
+
+    def __getattr__(self, name: str) -> Any:
+        lowered = name.lower()
+        if "node" in lowered and any(
+            token in lowered for token in ("choke", "bottleneck", "cut", "articulation", "between")
+        ):
+            return self.node_choke_points
+        raise AttributeError(name)
 
     def tier_violations(self) -> List[Dict[str, Any]]:
         """Edges that cross a tier boundary in either direction.

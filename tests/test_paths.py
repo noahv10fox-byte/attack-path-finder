@@ -212,3 +212,34 @@ def test_path_to_dict_shape(graph):
     assert payload["target"] == "s-data"
     assert payload["length"] == len(payload["hops"]) == 1
     assert "risk" in payload
+
+
+def test_node_choke_points_empty_graph():
+    from attack_path_finder.feed import Feed
+    from attack_path_finder.graph import MobilityGraph
+
+    graph = MobilityGraph(Feed.from_dict({"accounts": [], "hosts": [], "groups": [], "shares": []}))
+    assert graph.node_choke_points(["a"], {"b"}) == []
+
+
+def test_node_choke_points_source_equals_target(graph):
+    assert graph.node_choke_points(["u-user"], {"u-user"}) == []
+
+
+def test_node_choke_points_no_path(graph):
+    assert graph.node_choke_points(["u-user"], {"h-dc"}) == []
+
+
+def test_node_choke_points_cycle():
+    feed = {
+        "accounts": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}],
+        "hosts": [{"id": "h", "name": "H", "reachable_accounts": ["a", "b"]}],
+        "groups": [],
+        "shares": [],
+    }
+    from attack_path_finder.feed import Feed
+    from attack_path_finder.graph import MobilityGraph
+
+    graph = MobilityGraph(Feed.from_dict(feed))
+    # No target reachable; should not hang or report anything.
+    assert graph.node_choke_points(["a"], {"missing"}) == []

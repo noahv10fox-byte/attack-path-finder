@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0] - 2026-12-14
+
+### Added
+- `MobilityGraph.node_choke_points`: rank intermediate nodes whose removal closes the most paths.
+- JSON reports include `node_choke_points` (and `choke_points`) alongside findings.
+
+
 All notable changes are recorded here.
 
 ## [1.9.0] — 2026-12-14

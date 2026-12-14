@@ -79,6 +79,12 @@ class Analysis:
                 }
                 for start, result in self.path_results.items()
             },
+            "choke_points": self.graph.choke_points(
+                self.starts, set(self.targets), results=self.path_results
+            ),
+            "node_choke_points": self.graph.node_choke_points(
+                self.starts, set(self.targets), results=self.path_results
+            ),
             "findings": self.findings.to_dict(),
         }
 
