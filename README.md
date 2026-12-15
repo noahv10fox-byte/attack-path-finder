@@ -544,6 +544,22 @@ It returns `[]` for an empty graph, an unreachable target, a direct one-hop
 route with no intermediate node, or a cycle that never reaches the target.
 Only nodes between a start and a target are considered.
 
+## Minimum node cut
+
+When a single choke point is not enough, ask for the smallest set of nodes whose
+removal disconnects every start from every target:
+
+```python
+minimum = graph.minimum_node_cut(["u-user"], {"s-data"})
+print(minimum if minimum else "already disconnected")
+```
+
+It returns `[]` for an empty graph, an unreachable target, a direct one-hop
+route with no intermediate node, a cycle that never reaches the target, or when
+the target equals the origin. Unlike `node_choke_points`, which ranks nodes by
+how many paths they close, this returns an actual cut: removing every node in
+the result leaves no route from any start to any target.
+
 ## Development
 
 ```bash

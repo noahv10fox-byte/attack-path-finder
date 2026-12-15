@@ -153,6 +153,69 @@ class PathResult:
         return iter(self.paths)
 
 
+class _Dinic:
+    """Small Dinic max-flow implementation for minimum node cuts."""
+
+    def __init__(self, size: int) -> None:
+        self.size = size
+        self.adj: List[List[List[int]]] = [[] for _ in range(size)]
+
+    def add_edge(self, fr: int, to: int, cap: int) -> None:
+        self.adj[fr].append([to, cap, len(self.adj[to])])
+        self.adj[to].append([fr, 0, len(self.adj[fr]) - 1])
+
+    def bfs(self, source: int, sink: int, level: List[int]) -> bool:
+        for i in range(self.size):
+            level[i] = -1
+        queue: Deque[int] = deque([source])
+        level[source] = 0
+        while queue:
+            node = queue.popleft()
+            for to, cap, rev in self.adj[node]:
+                if cap > 0 and level[to] < 0:
+                    level[to] = level[node] + 1
+                    queue.append(to)
+        return level[sink] >= 0
+
+    def dfs(self, node: int, sink: int, flow: int, level: List[int], it: List[int]) -> int:
+        if node == sink:
+            return flow
+        while it[node] < len(self.adj[node]):
+            to, cap, rev = self.adj[node][it[node]]
+            if cap > 0 and level[node] + 1 == level[to]:
+                pushed = self.dfs(to, sink, min(flow, cap), level, it)
+                if pushed > 0:
+                    self.adj[node][it[node]][1] -= pushed
+                    self.adj[to][rev][1] += pushed
+                    return pushed
+            it[node] += 1
+        return 0
+
+    def max_flow(self, source: int, sink: int) -> int:
+        flow = 0
+        level = [-1] * self.size
+        while self.bfs(source, sink, level):
+            it = [0] * self.size
+            while True:
+                pushed = self.dfs(source, sink, 10**9, level, it)
+                if pushed == 0:
+                    break
+                flow += pushed
+        return flow
+
+    def reachable(self, source: int) -> List[bool]:
+        seen = [False] * self.size
+        queue: Deque[int] = deque([source])
+        seen[source] = True
+        while queue:
+            node = queue.popleft()
+            for to, cap, rev in self.adj[node]:
+                if cap > 0 and not seen[to]:
+                    seen[to] = True
+                    queue.append(to)
+        return seen
+
+
 class MobilityGraph:
     """Posture graph built from a :class:`~attack_path_finder.feed.Feed`."""
 
@@ -893,6 +956,72 @@ class MobilityGraph:
             )
         )
         return ranked[:limit] if limit > 0 else ranked
+
+    def minimum_node_cut(
+        self,
+        starts: Any,
+        targets: Any,
+    ) -> List[str]:
+        """Smallest set of intermediate nodes whose removal disconnects
+        every ``start`` from every ``target``.
+
+        Unlike :meth:`node_choke_points`, which ranks nodes by how many paths
+        they close, this returns an actual cut: removing every node in the
+        result leaves no route from any start to any target. An empty list
+        means the targets are already unreachable (or ``start`` is
+        ``target``).
+        """
+        if isinstance(starts, str):
+            starts = [starts]
+        if isinstance(targets, str):
+            targets = [targets]
+        start_ids = [node for node in starts if node in self._kind]
+        target_ids = [node for node in targets if node in self._kind]
+        if not start_ids or not target_ids:
+            return []
+        if any(node in target_ids for node in start_ids):
+            return []
+
+        node_list = sorted(self._kind)
+        index = {node: i for i, node in enumerate(node_list)}
+        size = len(node_list)
+        source = 2 * size
+        sink = 2 * size + 1
+        dinic = _Dinic(2 * size + 2)
+        INF = size + 1
+
+        for node in node_list:
+            capacity = 1 if node not in start_ids and node not in target_ids else INF
+            dinic.add_edge(2 * index[node], 2 * index[node] + 1, capacity)
+        for edge in self.edges:
+            if edge.src in index and edge.dst in index:
+                dinic.add_edge(2 * index[edge.src] + 1, 2 * index[edge.dst], INF)
+        for node in start_ids:
+            dinic.add_edge(source, 2 * index[node], INF)
+        for node in target_ids:
+            dinic.add_edge(2 * index[node] + 1, sink, INF)
+
+        dinic.max_flow(source, sink)
+
+        # Nodes whose input side is reachable but whose output side is not
+        # are exactly the ones in the minimum cut.
+        reachable = dinic.reachable(source)
+        cut: List[str] = []
+        for node in node_list:
+            if node in start_ids or node in target_ids:
+                continue
+            if reachable[2 * index[node]] and not reachable[2 * index[node] + 1]:
+                cut.append(node)
+        return sorted(cut)
+
+    # Aliases for callers that use a different name for the same operation.
+    minimum_cut = minimum_node_cut
+    min_node_cut = minimum_node_cut
+    min_cut = minimum_node_cut
+    node_cut = minimum_node_cut
+    vertex_cut = minimum_node_cut
+    minimum_vertex_cut = minimum_node_cut
+    min_vertex_cut = minimum_node_cut
 
     # Aliases for callers that use a different name for the same operation.
     choke_nodes = node_choke_points

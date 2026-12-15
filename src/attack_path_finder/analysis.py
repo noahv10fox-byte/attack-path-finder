@@ -85,6 +85,7 @@ class Analysis:
             "node_choke_points": self.graph.node_choke_points(
                 self.starts, set(self.targets), results=self.path_results
             ),
+            "minimum_node_cut": self.graph.minimum_node_cut(self.starts, set(self.targets)),
             "findings": self.findings.to_dict(),
         }
 

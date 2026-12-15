@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.11.0] - 2026-12-15
+
+### Added
+- `MobilityGraph.minimum_node_cut`: smallest set of intermediate nodes whose removal disconnects every start from every target.
+- JSON reports include `minimum_node_cut` alongside findings.
+
 ## [1.10.0] - 2026-12-14
 
 ### Added
